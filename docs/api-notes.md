@@ -1,0 +1,170 @@
+# Notas de API (fase 0)
+
+Verificado el 2026-09-24. Este documento recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto
+para el diseño. Cuando algo contradice `PROMPT.md`, se indica y manda lo que dice aquí.
+
+## Cómo se verificó
+
+El entorno donde se hizo la fase 0 tiene la red restringida: `developer.spotify.com`, `api.spotify.com`,
+`accounts.spotify.com`, `sdk.scdn.co`, `api.deezer.com`, `getsongbpm.com` y `api.getsong.co` están bloqueados.
+Por eso las fuentes son:
+
+| Fuente                                                                                                                                                                                                                  | Qué aporta                                               | Fiabilidad                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------- |
+| OpenAPI oficial de Spotify, vía el espejo [sonallux/spotify-web-api](https://github.com/sonallux/spotify-web-api) (`fixed-spotify-open-api.yml`, versión 2026.5.31, regenerado automáticamente desde el schema oficial) | Endpoints, parámetros, límites, scopes, campos obsoletos | Alta                             |
+| `@types/spotify-web-playback-sdk` 0.1.19 (npm)                                                                                                                                                                          | Métodos y eventos del Web Playback SDK                   | Alta                             |
+| Blog de Spotify sobre OAuth (feb. y oct. de 2025), TechCrunch (nov. 2024, feb. 2026), issue [rspotify#550](https://github.com/ramsayleung/rspotify/issues/550)                                                          | Calendario de cambios, modo desarrollo                   | Media-alta                       |
+| Texto de la Developer Policy citado en resultados de búsqueda                                                                                                                                                           | Cláusulas de mezcla, caché, uso comercial                | Media (no leída directamente)    |
+| Cliente Perl [WebService::GetSongBPM](https://github.com/ology/WebService-GetSongBPM) y resultados de búsqueda                                                                                                          | Endpoints y formato de GetSongBPM                        | Media                            |
+| Conocimiento previo de la API de Deezer                                                                                                                                                                                 | Endpoints de Deezer                                      | Baja: **pendiente de verificar** |
+
+**Pendiente para la fase 2** (con red y credenciales reales): grabar respuestas reales de cada endpoint como
+fixtures y revisar los puntos marcados como _sin verificar_.
+
+## Spotify Web API
+
+### Acceso y modo desarrollo
+
+- Desde febrero de 2026 (apps nuevas; las existentes migraron el 9 de marzo): el propietario de la app necesita
+  **Premium** (si caduca, la app deja de funcionar); **1 Client ID por desarrollador y 5 usuarios por app**.
+- El modo extendido exige ser una organización con 250 000 usuarios activos mensuales: **BatiDJ está pensado para
+  modo desarrollo** (uso personal, hasta 5 personas).
+
+### Autenticación
+
+- **Authorization Code con PKCE.** El Implicit Grant se eliminó el 27 de noviembre de 2025.
+- **Redirect URIs:** HTTPS, o HTTP solo en loopback explícito (`http://127.0.0.1:<puerto>` o `http://[::1]:<puerto>`).
+  `localhost` **no** se acepta. → La web se sirve en `http://127.0.0.1:5173` y la redirect URI es
+  `http://127.0.0.1:5173/callback`.
+- Endpoints de OAuth: `https://accounts.spotify.com/authorize` y `https://accounts.spotify.com/api/token`.
+- Scopes que necesitará BatiDJ:
+
+| Scope                                                    | Para qué                                      |
+| -------------------------------------------------------- | --------------------------------------------- |
+| `streaming`, `user-read-email`, `user-read-private`      | Requisito del Web Playback SDK                |
+| `user-read-playback-state`, `user-modify-playback-state` | Dispositivos, play, cola, volumen, transferir |
+| `user-library-read`                                      | Canciones guardadas como candidatas           |
+| `user-top-read`                                          | Top tracks como candidatas                    |
+| `playlist-read-private`, `playlist-read-collaborative`   | Playlists propias como candidatas             |
+| `playlist-modify-private`, `playlist-modify-public`      | Exportar el plan como playlist                |
+
+### Endpoints que usará BatiDJ (todos presentes y no obsoletos en el OpenAPI)
+
+| Endpoint                                         | Uso                                               | Límites y notas                                                                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /search?type=track`                         | Candidatos por estilo                             | `limit` 1–**10** (por defecto 5), `offset` 0–1000. Filtros en `q`: `album`, `artist`, `track`, `year`, `upc`, `tag:hipster`, `tag:new`, `isrc`, **`genre`** (válido para artistas y tracks) |
+| `GET /tracks/{id}`                               | Metadatos de una pista                            | El endpoint de lote `GET /tracks?ids=` está obsoleto: una petición por pista                                                                                                                |
+| `GET /me/tracks`                                 | Canciones guardadas                               | `limit` ≤ 50                                                                                                                                                                                |
+| `GET /me/top/tracks`                             | Top tracks                                        | `limit` ≤ 50, `time_range`                                                                                                                                                                  |
+| `GET /me/playlists`                              | Playlists del usuario                             | `limit` ≤ 50 (incluye seguidas, pero solo se pueden leer las propias)                                                                                                                       |
+| `GET /playlists/{id}/items`                      | Pistas de una playlist                            | Solo playlists **propias o colaborativas** (si no, 403). `limit` ≤ 50. El campo es `item` (`track` está obsoleto)                                                                           |
+| `POST /me/playlists`                             | Crear playlist al exportar                        | `name` obligatorio; `public`, `collaborative`, `description`                                                                                                                                |
+| `POST /playlists/{id}/items`                     | Añadir pistas al exportar                         | Máximo **100 URIs** por petición                                                                                                                                                            |
+| `GET /me/player/devices`, `GET /me/player`       | Dispositivos y estado                             |                                                                                                                                                                                             |
+| `PUT /me/player`                                 | Transferir la reproducción al dispositivo del SDK | Un solo `device_id`                                                                                                                                                                         |
+| `PUT /me/player/play`                            | Reproducir                                        | Premium. Cuerpo: `uris`, `offset` (solo con `context_uri`), `position_ms`. Admite `device_id` en la query                                                                                   |
+| `POST /me/player/queue`                          | Modo «Cola Spotify»                               | Premium. Una URI por llamada                                                                                                                                                                |
+| `PUT /me/player/volume`, `pause`, `seek`, `next` | Control                                           | Premium                                                                                                                                                                                     |
+
+**Advertencia literal de la API en todos los endpoints del reproductor:** _«The order of execution is not
+guaranteed when you use this API with other Player API endpoints»_. → Los comandos al reproductor se
+**serializan** (uno cada vez, esperando confirmación por estado o evento) y nunca se lanzan en paralelo.
+
+### Endpoints obsoletos (no usar)
+
+`audio-features`, `audio-analysis`, `recommendations` (y `available-genre-seeds`), `artists/{id}/related-artists`,
+`artists/{id}/top-tracks`, lotes (`GET /tracks`, `/artists`, `/albums`, `/shows`, `/episodes`…), `GET /users/{id}`,
+`/users/{id}/playlists` (leer y crear), `browse/*` (categorías, destacadas, novedades), `GET /markets`,
+`/playlists/{id}/tracks` (sustituido por `/items`), y las variantes por tipo de guardar/seguir
+(`PUT/DELETE /me/tracks`, `/me/following`…), sustituidas por `PUT/DELETE /me/library` y `GET /me/library/contains`.
+
+### Campos obsoletos que afectan al diseño
+
+| Objeto          | Campos obsoletos                                                   | Consecuencia para BatiDJ                                                                                                                                          |
+| --------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Track           | `popularity`, `preview_url`, `available_markets`, `linked_from`    | Sin popularidad para desempatar; sin previews de Spotify                                                                                                          |
+| Artist          | **`genres`**, `popularity`, `followers`                            | **No hay estilo por artista en Spotify.** El estilo de una pista se deduce de la búsqueda que la encontró (`genre:"…"`) y de los géneros de artista de GetSongBPM |
+| Usuario (`/me`) | **`product`**, `email`, `country`, `explicit_content`, `followers` | No se puede comprobar Premium con `/me`: se detecta por el evento `account_error` del SDK o por un 403 en los endpoints del reproductor                           |
+
+**Discrepancia sin resolver: `external_ids` (ISRC).** El OpenAPI de mayo de 2026 **no** lo marca como obsoleto,
+pero rspotify#550 y otros resúmenes del cambio de febrero de 2026 dicen que se eliminó en modo desarrollo.
+Decisión: tratar `external_ids.isrc` como **opcional**. Si llega, se usa para emparejar con Deezer (confianza alta);
+si no, se empareja por título + artista + duración (ver `docs/architecture.md`).
+
+### Límites de uso
+
+Ventana deslizante de 30 s; al superarla, **429** con cabecera `Retry-After` (segundos). Respetarla siempre y
+limitar la concurrencia.
+
+## Web Playback SDK
+
+- Script `https://sdk.scdn.co/spotify-player.js`; callback global `window.onSpotifyWebPlaybackSDKReady`.
+- Requiere **Premium completo** (no valen los planes solo móvil como Lite o Mini) y un navegador con EME.
+- Métodos: `connect`, `disconnect`, `getCurrentState`, `getVolume`/`setVolume` (0–1), `pause`, `resume`,
+  `togglePlay`, `seek`, `previousTrack`, `nextTrack`, `activateElement`, `setName`.
+- Eventos: `ready`/`not_ready` (con `device_id`), `player_state_changed`, `autoplay_failed`,
+  `initialization_error`, `authentication_error`, `account_error` (usuario sin Premium), `playback_error`.
+- El SDK solo crea un dispositivo; la reproducción se lanza con la Web API (`PUT /me/player/play?device_id=…`).
+- **Móvil:** funciona en la mayoría de casos, pero con limitaciones de autoplay (hace falta que el usuario toque la
+  página: `activateElement`) y de reproducción en segundo plano. → En móvil se recomienda el modo «Cola Spotify»
+  (controlar la app de Spotify del teléfono vía Connect).
+- El SDK necesita el access token en el navegador (`getOAuthToken`). → El servidor entrega access tokens de vida
+  corta al navegador y el refresh token **nunca** sale del servidor.
+
+## Developer Policy y Terms (cláusulas que condicionan el diseño)
+
+- **Sin mezcla:** _«Do not permit any device or system to segue, mix, re-mix, or overlap any Spotify Content with
+  any other audio content (including other Spotify Content)»_. → Nunca dos pistas sonando a la vez; transiciones
+  secuenciales; sin cambios de tempo ni de pitch.
+- **Atribución:** el contenido mostrado (metadatos, portadas) debe atribuirse a Spotify y enlazar al contenido en
+  Spotify; nada suena sin mostrar su portada y metadatos.
+- **Caché:** no se puede cachear contenido de Spotify salvo **caché temporal de metadatos y portadas** para
+  rendimiento. → Metadatos de Spotify con TTL corto (24 h); los datos de BPM de terceros sí se guardan de forma
+  persistente, indexados por ID de Spotify.
+- **Uso comercial:** las apps con streaming no pueden monetizarse (ni venta, ni pagos dentro de la app, ni
+  publicidad). → Uso personal; el README debe advertir que no sirve para ambientar locales.
+- **IA:** no usar contenido de Spotify para entrenar modelos.
+
+## GetSongBPM (_sin verificar desde este entorno_)
+
+- Gratis con API key (registro en `getsongbpm.com/api`). Condición: **enlace visible a GetSongBPM.com** en la app
+  (si falta, suspenden la cuenta). Límite: **3000 peticiones/hora**.
+- URL base: `https://api.getsong.co` según fuentes recientes; el cliente Perl usa la antigua
+  `https://api.getsongbpm.com`. → Configurable con `GETSONGBPM_BASE_URL`.
+- Endpoints:
+  - `GET /search/?api_key=…&type=both&lookup=song:<título> artist:<artista>` (también `type=song|artist`).
+  - `GET /song/?api_key=…&id=…` y `GET /artist/?api_key=…&id=…`.
+  - `GET /tempo/?api_key=…&bpm=…`: canciones por BPM. **Parámetros sin confirmar**; si no funciona como se espera,
+    el descubrimiento de candidatos se apoya solo en Spotify.
+- Campos de respuesta conocidos: `tempo` (**string**), `time_sig`, `key_of` (p. ej. `Em`), `open_key`
+  (p. ej. `2m`, notación Open Key, **no** Camelot), `danceability`, `acousticness`, `artist { name, genres, … }`,
+  `album { title, year }`.
+- Conversión Open Key → Camelot: `camelot = ((n + 6) mod 12) + 1`, con `m`→`A` (menor) y `d`→`B` (mayor).
+  Ejemplos: `1m` (La menor) → `8A`; `2m` (Mi menor) → `9A`; `1d` (Do mayor) → `8B`.
+
+## Deezer (_sin verificar desde este entorno_)
+
+- API pública sin autenticación para búsqueda y lectura de pistas.
+- `GET https://api.deezer.com/search?q=artist:"…" track:"…"`. La búsqueda avanzada admite también `dur_min`,
+  `dur_max`, `bpm_min` y `bpm_max` (útil para descubrir, pero depende del campo `bpm`, que a menudo vale 0).
+- `GET /track/{id}`: incluye `bpm` (0 si es desconocido), `gain`, `isrc`, `duration` (s), `preview` (MP3 de 30 s).
+- `GET /track/isrc:{ISRC}`: búsqueda directa por ISRC.
+- Cuota conocida: unas 50 peticiones cada 5 s por IP.
+- **Pregunta abierta:** revisar los términos de Deezer sobre usar sus datos junto a otro servicio y sobre analizar
+  previews (fase 5).
+
+## Correcciones a `PROMPT.md`
+
+1. `genres` de artista también está obsoleto (el prompt no lo decía). → El estilo se deduce de la búsqueda.
+2. `external_ids` (ISRC): el OpenAPI no lo marca como obsoleto. → Se trata como opcional en vez de darlo por perdido.
+3. `product` de `/me` está obsoleto. → Premium se detecta por error del SDK o del reproductor.
+4. El Web Playback SDK funciona en móvil con limitaciones (el prompt no lo matizaba). → Se recomienda «Cola Spotify»
+   en móvil.
+5. Los comandos del reproductor no garantizan orden. → Hay que serializarlos.
+6. `typescript-eslint` (8.70) solo admite TypeScript < 6.1, así que se fija **TypeScript 6.0** en lugar de la 7.
+
+## Red del entorno cloud
+
+Para la fase 2 con datos reales **desde este entorno cloud** hay que permitir en la política de red:
+`api.spotify.com`, `accounts.spotify.com`, `sdk.scdn.co`, `api.getsong.co` (y/o `api.getsongbpm.com`) y
+`api.deezer.com`. En local (tu ordenador) no hace falta nada: BatiDJ se ejecuta en `127.0.0.1`.
