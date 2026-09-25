@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@batidj/core": "workspace:*",
     "commander": "^15.0.0"
   }
 }

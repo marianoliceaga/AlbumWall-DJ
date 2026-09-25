@@ -39,8 +39,10 @@ export interface TargetPoint {
 }
 
 export interface TargetCurve {
-  durationSec: number | 'infinite';
-  /** Absolute cumulative segment end times. */
+  /** Planning length; for infinite sessions, the planning horizon. */
+  durationSec: number;
+  infinite: boolean;
+  /** Absolute cumulative segment end times; the last one equals durationSec. */
   boundariesSec: number[];
   at(tSec: number): TargetPoint;
   segmentAt(tSec: number): number;
@@ -94,8 +96,17 @@ export interface PlanEntry {
   pinned: boolean;
 }
 
+export type PlanWarningCode =
+  | 'relaxed'
+  | 'incomplete'
+  | 'boundary-off'
+  | 'missing-bpm'
+  | 'horizon'
+  | 'short-segment'
+  | 'ignored-option';
+
 export interface PlanWarning {
-  code: string;
+  code: PlanWarningCode;
   /** User-facing, in Spanish. */
   message: string;
   segmentIndex?: number;
@@ -108,10 +119,13 @@ export interface SegmentSummary {
 }
 
 export interface MixPlan {
+  /** Planned length; for infinite sessions, the planning horizon. */
+  durationSec: number;
+  infinite: boolean;
   entries: PlanEntry[];
   segments: SegmentSummary[];
   warnings: PlanWarning[];
-  /** Relaxation steps applied, in order. */
+  /** Relaxation steps applied, in order (see RelaxationStep). */
   relaxations: string[];
   seed: number;
 }

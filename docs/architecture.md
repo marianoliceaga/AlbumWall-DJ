@@ -138,18 +138,24 @@ interface MixPlan {
 }
 ```
 
-Los tipos definitivos se escriben en `packages/core/src/types.ts` y pueden ajustarse durante la fase 1; este
-bloque es la referencia de diseño.
+Los tipos definitivos están en `packages/core/src/types.ts`. En la fase 1 se añadieron `infinite` y
+`durationSec` (el horizonte en sesiones continuas) a `TargetCurve` y `MixPlan`, y los códigos de aviso
+(`PlanWarningCode`: `relaxed`, `incomplete`, `boundary-off`, `missing-bpm`, `horizon`, `short-segment`,
+`ignored-option`).
 
 ## Especificación de entrada
 
-- `parseSpec(text)` devuelve `SessionSpec` o una lista de `SpecError { message, position, suggestion? }` en
-  español (p. ej. `"15m@12O"` → «posición 5: se esperaba un número; ¿quisiste decir 120?»).
+- `parsePlan(text)` implementa la gramática de `--plan`; `parseSessionInput(input)` convierte las opciones en bruto
+  (CLI o fichero) en `SessionSpec`. Los errores son `SpecError { field, message, position?, suggestion? }` en
+  español y se recogen todos, no solo el primero (p. ej. `"15m@12O"` → «Posición 5: se esperaba un número de BPM.
+  ¿Quisiste decir «120»?»). `formatSpecError` los pinta con un `^` bajo el fallo.
 - `validateSpec(spec)` aplica las reglas semánticas de `PROMPT.md`: al menos una de las tres entradas; un
   segmento fuera del `bpmRange` es un error que nombra el tramo; en rampas se comprueban ambos extremos; en rangos,
   que estén contenidos en `bpmRange`.
-- El JSON/YAML se valida con **zod** contra el mismo esquema, así que texto, fichero y editor visual producen el
-  mismo `SessionSpec`. `formatSpec(spec)` hace el camino inverso (ida y vuelta sin pérdidas, cubierto por tests).
+- `parseSpecDocument(text)` lee JSON o YAML y lo valida con **zod**; produce las mismas opciones en bruto, así
+  que texto, fichero y editor visual acaban en el mismo `SessionSpec`. En el fichero las duraciones son siempre
+  texto (`"60m"`) para que la unidad no sea ambigua. `formatPlan(segments)` hace el camino inverso (ida y vuelta
+  sin pérdidas, cubierto por un test con 200 planes aleatorios).
 
 ## Curva objetivo
 
@@ -158,34 +164,44 @@ bloque es la referencia de diseño.
 - **Solo rango:** `asc` sube de `min` a `max` durante el 70 % del tiempo y se mantiene; `desc` al revés; `flat` en
   el centro con banda completa; `wave` es una sinusoide suave de periodo aproximado de 20 min dentro del rango.
 - **Solo estilos:** curva plana en la mediana del BPM del pool, con banda entre los percentiles 25 y 75.
-- **Sesión infinita:** la curva se evalúa por horizonte (siguientes 30 min) y se extiende al acercarse al final.
+- **Sesión infinita:** se planifica un horizonte (60 min por defecto, `horizonSec`) y el resto se planificará sobre
+  la marcha con `replanMix` (fase 4).
 
 ## Planificador
 
-1. **BPM efectivo:** para cada candidato, el valor de `{bpm, 2·bpm, bpm/2}` (este último par solo si se permite
-   mitad/doble) más cercano a la banda objetivo. El `bpmRange` global es un **filtro duro** sobre el BPM efectivo.
-2. **Índice:** candidatos ordenados por BPM efectivo para consultar ventanas por búsqueda binaria (preselección de
-   unos 30 por paso).
-3. **Coste de una pista que empieza en `t`** (pesos en `DEFAULT_WEIGHTS`, configurables):
-   - distancia del BPM efectivo a la banda `target(t + duración/2)` en %; cuadrática fuera de la tolerancia;
-   - atracción suave hacia `ideal` dentro de la banda;
-   - salto respecto a la pista anterior en %;
-   - distancia en la rueda Camelot si ambas tienen tonalidad (0 misma clave; bajo ±1 o relativa; alto el resto);
-   - estilo: 0 si comparte estilo con el tramo; penalización si no;
-   - variedad: prohibido repetir pista; penalización fuerte si el artista aparece en las últimas 4;
-   - encaje temporal: si la pista cruza una frontera `b`, coste proporcional a `|fin − b|` (una pista pertenece al
-     tramo donde cae su punto medio);
-   - confianza del BPM: penalización ligera cuanto menor sea.
-4. **Recortes** (`maxTrimSec` > 0, solo modo «Control BatiDJ»): si una pista termina hasta `maxTrimSec` después de
-   una frontera, se fija `cueOutSec` para terminar exactamente en ella; alternativamente se retrasa `cueInSec`.
-5. **Búsqueda:** beam search con ancho `W` = 8 por defecto. Estado: pistas elegidas, `t`, última pista, artistas
-   recientes, IDs usados y coste acumulado. Termina cuando `t` alcanza la duración total dentro de la tolerancia.
-   Desempates con PRNG con semilla (mulberry32): mismo input + misma semilla = mismo plan.
-6. **Relajaciones**, en este orden y solo si hacen falta: tolerancia 3 % → 5 % → 8 %; activar mitad/doble;
-   estilos vecinos (tabla de afinidad de estilos); hueco de artista 4 → 2. Cada escalón genera un `PlanWarning`.
-   Si aun así no hay plan completo, se devuelve un plan parcial con aviso; nunca una excepción.
-7. **Replanificación:** `replan(plan, nowSec, changes)` conserva las entradas ya sonadas y la que suena, respeta
-   las fijadas (`pinned`) y vuelve a planificar el resto desde `nowSec`. Objetivo: < 1 s con 400 candidatos.
+Implementado en `packages/core/src/planner/` (fase 1).
+
+1. **BPM efectivo:** cada candidato entra en el índice como `bpm`, y además como `2·bpm` y `bpm/2` si se permite
+   mitad/doble tempo. El `bpmRange` global es un **filtro duro** sobre el BPM efectivo.
+2. **Índice:** opciones ordenadas por BPM efectivo; en cada paso se consulta por búsqueda binaria la ventana de BPM
+   que la curva admite entre `t + duración mínima/2` y `t + duración máxima/2`.
+3. **Restricciones duras** (definen qué candidatos son elegibles): BPM efectivo a no más de la tolerancia de la
+   banda objetivo en el punto medio de la pista; estilo del tramo (o vecino, si esa relajación está activa); pista
+   no usada; artista ausente de las últimas 4 pistas; salto respecto a la pista anterior ≤ tolerancia dentro de un
+   tramo (en un cambio de tramo puede seguir el escalón que pide el plan); punto medio antes del final.
+4. **Coste de una pista** (pesos en `DEFAULT_WEIGHTS`): `(desviación de la banda / tolerancia)²`, atracción hacia
+   `ideal`, diferencia entre el salto real y el que pide la curva, choque Camelot, estilo vecino, confianza baja
+   del BPM, error de frontera y un ruido pequeño con semilla (para que semillas distintas den sesiones distintas).
+5. **Fronteras:** una pista pertenece al tramo donde cae su punto medio. Si cruza una frontera `b`, el error es
+   `fin − b` cuando pertenece al tramo anterior y `b − inicio` cuando pertenece al siguiente. El coste es
+   `(error / escala)²`, con escala de 90 s sin recorte y 10 s con recorte (así, con `--trim`, la exactitud manda).
+6. **Recortes** (`maxTrimSec` > 0): si una pista del tramo anterior cruza la frontera, se adelanta su `cueOutSec`
+   hasta `maxTrimSec` para terminar en ella. En la fase 1 solo se recorta el final (fade-out); retrasar
+   `cueInSec` queda como mejora.
+7. **Búsqueda:** beam search sincronizada por número de pistas (ancho 8, 12 hijos por estado). Para no llegar a
+   una frontera en una posición imposible de cuadrar, el ranking suma una **heurística**: un programa dinámico por
+   tramo (rejilla de 5 s) que estima el menor error alcanzable con las duraciones disponibles. Cada estado ofrece
+   también «terminar aquí» como final alternativo. Todo es determinista con la semilla (mulberry32).
+8. **Relajaciones:** si el mejor plan termina antes de lo pedido por más de la tolerancia de frontera (90 s, o 10 s
+   con recorte), se repite la búsqueda con el
+   siguiente escalón acumulado: tolerancia 5 % → 8 %, mitad/doble tempo, estilos vecinos, hueco de artista 2. Cada
+   escalón genera un aviso `relaxed`. Si aun así no alcanza, se devuelve el plan parcial con un aviso `incomplete`;
+   nunca una excepción. Las relajaciones son globales, no por tramo.
+9. **Replanificación:** `replanMix(spec, pool, plan, fromSec)` conserva las entradas que ya han empezado y planifica
+   el resto; admite `excludeIds` (vetos). Mide unos 10–20 ms con 400 candidatos (objetivo: < 1 s). Las pistas
+   fijadas (`pinned`) llegan en la fase 4.
+10. **Pistas sin BPM:** se dejan fuera con un aviso `missing-bpm`, también en el modo «solo estilos». Admitirlas con
+    penalización (como sugiere `PROMPT.md`) se decidirá en la fase 2, cuando existan en datos reales.
 
 ## Obtención de candidatos y BPM (`packages/sources`, fase 2)
 

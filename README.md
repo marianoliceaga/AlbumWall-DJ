@@ -9,16 +9,56 @@ BPM y/o un plan por tramos (`10m@120, 15m@125, 5m@130`).
 
 ## Estado
 
-**Fase 0 completada:** verificación de APIs, diseño y esqueleto del monorepo. Todavía no genera planes.
+**Fase 1 completada:** el planificador funciona con un catálogo sintético de 500 pistas. Todavía no se conecta a
+Spotify (fase 2) ni reproduce (fase 3).
 
 | Fase | Contenido                                                               | Estado    |
 | ---- | ----------------------------------------------------------------------- | --------- |
 | 0    | Verificación de APIs, arquitectura, esqueleto                           | ✅        |
-| 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | Pendiente |
+| 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅        |
 | 2    | Login con Spotify, candidatos reales, proveedores de BPM con caché      | Pendiente |
 | 3    | Web: formulario, gráfica, reproducción y exportación a playlist         | Pendiente |
 | 4    | Replanificación en vivo, overrides de BPM, pulido                       | Pendiente |
 | 5    | (Opcional) Análisis local de BPM                                        | Pendiente |
+
+## Uso (catálogo sintético)
+
+```sh
+pnpm -s batidj plan --styles techno --bpm 125-132 --duration 60m
+pnpm -s batidj plan --styles "house, nu disco" --plan "10m@118, 20m@122, 15m@124>128, 5m@120"
+pnpm -s batidj plan --styles "house, nu disco" --plan "10m@118, 20m@122, 15m@124>128, 5m@120" --trim 45s
+pnpm -s batidj plan --styles "drum and bass" --bpm 170-176 --json
+pnpm -s batidj plan --spec sesion.yaml --seed 42
+```
+
+Gramática de `--plan`: tramos `duración@BPM` separados por comas. BPM fijo (`124`), rampa (`124>128`) o rango libre
+(`120-124`); estilos propios del tramo entre corchetes (`5m@120-124[nu disco]`). Duraciones: `90s`, `10m`, `1h`,
+`7:30`.
+
+| Opción          | Qué hace                                                                         |
+| --------------- | -------------------------------------------------------------------------------- |
+| `--styles`      | Uno o varios estilos separados por comas                                         |
+| `--bpm`         | Rango global de BPM (filtro duro)                                                |
+| `--duration`    | Duración sin tramos (`60m` por defecto; `inf` = continua)                        |
+| `--plan`        | Tramos con duración y BPM                                                        |
+| `--spec`        | Especificación en JSON o YAML (las opciones de la línea de comandos mandan)      |
+| `--shape`       | Curva cuando solo hay rango: `asc` (por defecto), `flat`, `desc`, `wave`         |
+| `--bpm-tol`     | Tolerancia de BPM (`3%` por defecto)                                             |
+| `--no-halftime` | No interpretar pistas a mitad o doble tempo                                      |
+| `--trim`        | Recorte máximo por pista para cuadrar tramos (fronteras a ±10 s en vez de ±90 s) |
+| `--seed`        | Repite exactamente un plan                                                       |
+| `--json`        | Salida en JSON                                                                   |
+
+Si no hay pistas suficientes, el plan se relaja por pasos (tolerancia, mitad/doble tempo, estilos vecinos, repetir
+artista antes) y lo avisa. Ejemplo de fichero:
+
+```yaml
+styles: [house, nu disco]
+plan:
+  - { duration: 10m, bpm: 118 }
+  - { duration: 15m, bpm: 124>128, styles: tech house }
+trim: 45s
+```
 
 ## Documentación
 

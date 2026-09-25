@@ -1,11 +1,14 @@
 import { Command } from 'commander';
+import { processIo, type CliIo } from './io';
+import { runPlan, type PlanOptions } from './plan-command';
 
 const NOT_IMPLEMENTED = 'Aún no implementado: llega en la fase';
 
-export function buildProgram(): Command {
+export function buildProgram(io: CliIo = processIo): Command {
   const program = new Command()
     .name('batidj')
-    .description('Planifica y reproduce sesiones en Spotify por estilos, BPM y tramos de tiempo.');
+    .description('Planifica y reproduce sesiones en Spotify por estilos, BPM y tramos de tiempo.')
+    .configureOutput({ writeOut: (s) => io.out(s), writeErr: (s) => io.err(s) });
 
   program
     .command('plan')
@@ -20,10 +23,10 @@ export function buildProgram(): Command {
     .option('--no-halftime', 'desactiva la interpretación mitad/doble tempo')
     .option('--trim <duración>', 'recorte máximo por pista, p. ej. 45s (0 = sin recortes)')
     .option('--seed <n>', 'semilla para un plan reproducible')
-    .option('--catalog <origen>', 'origen de candidatos: synthetic o spotify')
+    .option('--catalog <origen>', 'origen de candidatos: synthetic (por defecto) o spotify')
     .option('--json', 'salida en JSON')
-    .action(() => {
-      program.error(`${NOT_IMPLEMENTED} 1.`, { exitCode: 2, code: 'batidj.notImplemented' });
+    .action(async (options: PlanOptions) => {
+      io.setExitCode(await runPlan(options, io));
     });
 
   program
