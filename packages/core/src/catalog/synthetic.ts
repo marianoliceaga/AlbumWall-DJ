@@ -140,6 +140,7 @@ export function generateSyntheticCatalog(options: SyntheticCatalogOptions = {}):
       const id = `syn:${slug(style)}:${i + 1}`;
       tracks.push({
         id,
+        provider: 'synthetic',
         uri: `synthetic:track:${slug(style)}:${i + 1}`,
         title: `${pick(rng, WORDS_A)} ${pick(rng, WORDS_B)}`,
         artists: [artists[i % artists.length] as string],

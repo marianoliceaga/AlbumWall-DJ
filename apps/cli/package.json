@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@batidj/core": "workspace:*",
+    "@batidj/sources": "workspace:*",
     "commander": "^15.0.0"
   }
 }

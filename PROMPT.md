@@ -22,6 +22,12 @@ las transiciones sean suaves, ajusta la duración de cada tramo y las reproduce.
 
 UI, mensajes y README en **español**; código, identificadores y comentarios en **inglés**.
 
+> **Actualización de la fase 2 (septiembre de 2026).** Spotify exige Premium para crear la app y para reproducir,
+> así que las fuentes principales son **Audius** (API gratuita con BPM y tonalidad, MP3 completos) y los **archivos
+> locales** del usuario. Spotify queda como fuente opcional. Con Audius y archivos locales se permiten fundidos
+> reales entre pistas; la prohibición de solapar solo se aplica a Spotify. Ver `docs/api-notes.md` y
+> `docs/architecture.md`, que mandan sobre este prompt donde difieran.
+
 ## Restricciones reales de la plataforma (léelas antes de diseñar)
 
 A fecha de 2026, la API de Spotify tiene limitaciones que condicionan todo el diseño. **Antes de escribir código,

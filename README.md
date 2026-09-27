@@ -1,30 +1,34 @@
 # BatiDJ
 
-Reproductor que genera y reproduce automáticamente sesiones en Spotify a partir de estilos musicales, un rango de
-BPM y/o un plan por tramos (`10m@120, 15m@125, 5m@130`).
+Reproductor que genera y reproduce automáticamente sesiones musicales a partir de estilos, un rango de BPM y/o un
+plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gratis, con BPM y tonalidad) y de tu
+**carpeta de música**.
 
-> **Qué significa «mezcla» aquí.** La política de Spotify prohíbe solapar o mezclar pistas, y la API no permite
-> cambiar tempo ni pitch. BatiDJ **elige, ordena y temporiza** las canciones y hace transiciones **sin solape**.
-> El valor está en el planificador.
+> **Sobre Spotify.** Spotify exige una cuenta Premium para desarrollar y para reproducir por API, y prohíbe solapar
+> pistas. Por eso BatiDJ usa Audius y archivos locales, donde sí puede hacer fundidos reales. Spotify queda como
+> fuente opcional.
 
 ## Estado
 
-**Fase 1 completada:** el planificador funciona con un catálogo sintético de 500 pistas. Todavía no se conecta a
-Spotify (fase 2) ni reproduce (fase 3).
+**Fase 2 completada:** `batidj plan` genera sesiones con pistas reales de Audius y de tu carpeta de música.
+Todavía no reproduce (fase 3).
 
 | Fase | Contenido                                                               | Estado    |
 | ---- | ----------------------------------------------------------------------- | --------- |
 | 0    | Verificación de APIs, arquitectura, esqueleto                           | ✅        |
 | 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅        |
-| 2    | Login con Spotify, candidatos reales, proveedores de BPM con caché      | Pendiente |
-| 3    | Web: formulario, gráfica, reproducción y exportación a playlist         | Pendiente |
+| 2    | Fuentes reales: Audius y archivos locales, con caché                    | ✅        |
+| 3    | Web: formulario, gráfica y reproducción con fundidos                    | Pendiente |
 | 4    | Replanificación en vivo, overrides de BPM, pulido                       | Pendiente |
 | 5    | (Opcional) Análisis local de BPM                                        | Pendiente |
 
-## Uso (catálogo sintético)
+## Uso
 
 ```sh
-pnpm -s batidj plan --styles techno --bpm 125-132 --duration 60m
+pnpm -s batidj plan --styles techno --bpm 125-132 --duration 60m                 # Audius
+pnpm -s batidj plan --styles techno --catalog local --music-dir ~/Música          # tu carpeta
+pnpm -s batidj plan --styles techno --bpm 124-130 --catalog audius,local          # ambas
+pnpm -s batidj plan --styles techno --catalog synthetic                           # sin red
 pnpm -s batidj plan --styles "house, nu disco" --plan "10m@118, 20m@122, 15m@124>128, 5m@120"
 pnpm -s batidj plan --styles "house, nu disco" --plan "10m@118, 20m@122, 15m@124>128, 5m@120" --trim 45s
 pnpm -s batidj plan --styles "drum and bass" --bpm 170-176 --json
@@ -47,6 +51,9 @@ Gramática de `--plan`: tramos `duración@BPM` separados por comas. BPM fijo (`1
 | `--no-halftime` | No interpretar pistas a mitad o doble tempo                                      |
 | `--trim`        | Recorte máximo por pista para cuadrar tramos (fronteras a ±10 s en vez de ±90 s) |
 | `--seed`        | Repite exactamente un plan                                                       |
+| `--catalog`     | `audius` (por defecto), `local`, `synthetic` o varias: `audius,local`            |
+| `--music-dir`   | Carpeta de música para `local` (o variable `BATIDJ_MUSIC_DIR`)                   |
+| `--no-cache`    | No usar la caché de búsquedas y etiquetas (`~/.cache/batidj`)                    |
 | `--json`        | Salida en JSON                                                                   |
 
 Si no hay pistas suficientes, el plan se relaja por pasos (tolerancia, mitad/doble tempo, estilos vecinos, repetir
@@ -60,10 +67,16 @@ plan:
 trim: 45s
 ```
 
+En tu carpeta de música, BatiDJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
+rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Las pistas sin
+BPM se ignoran de momento.
+
+La música de Audius es de sus artistas: BatiDJ muestra el nombre y, con `--json`, el enlace a cada pista.
+
 ## Documentación
 
 - [`PROMPT.md`](PROMPT.md): especificación completa del proyecto.
-- [`docs/api-notes.md`](docs/api-notes.md): qué permiten hoy Spotify, GetSongBPM y Deezer, y cómo afecta al diseño.
+- [`docs/api-notes.md`](docs/api-notes.md): qué permiten hoy Audius, los archivos locales, Spotify y otras APIs.
 - [`docs/architecture.md`](docs/architecture.md): módulos, modelo de dominio, planificador, reproducción y
   decisiones.
 
@@ -82,11 +95,12 @@ pnpm dev:web        # http://127.0.0.1:5173
 Estructura:
 
 ```
-packages/core   dominio y planificador (puro, sin E/S)
-apps/cli        comando batidj
-apps/server     Fastify: OAuth, candidatos, caché de BPM
-apps/web        Vite + React: interfaz y reproductor
-docs/           notas de API y arquitectura
+packages/core     dominio y planificador (puro, sin E/S)
+packages/sources  fuentes de música: Audius, archivos locales, caché
+apps/cli          comando batidj
+apps/server       Fastify (la web lo usará en la fase 3)
+apps/web          Vite + React: interfaz y reproductor
+docs/             notas de API y arquitectura
 ```
 
-Copia `.env.example` a `.env` cuando llegue la fase 2 (credenciales de Spotify y GetSongBPM).
+No hace falta ninguna credencial para Audius ni para los archivos locales.

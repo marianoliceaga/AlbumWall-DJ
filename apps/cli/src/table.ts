@@ -9,6 +9,8 @@ import {
 
 const SOURCE_LABELS: Record<BpmSource, string> = {
   manual: 'manual',
+  audius: 'audius',
+  tags: 'etiquetas',
   getsongbpm: 'gsb',
   deezer: 'deezer',
   analysis: 'análisis',
@@ -76,6 +78,8 @@ function describeSession(spec: SessionSpec): string {
 
 export interface TableMeta {
   catalogLabel: string;
+  /** Per-source summary lines (how many candidates each catalog gave). */
+  sourceNotes?: string[];
 }
 
 /** Human-readable plan: tracks, per-segment summary, warnings and how to repeat it. */
@@ -129,8 +133,17 @@ export function formatPlanTable(plan: MixPlan, spec: SessionSpec, meta: TableMet
     ),
   );
 
+  if (meta.sourceNotes?.length) {
+    out.push('', 'Fuentes:', ...meta.sourceNotes.map((n) => `  • ${n}`));
+  }
   if (plan.warnings.length > 0) {
     out.push('', 'Avisos:', ...plan.warnings.map((w) => `  • ${w.message}`));
+  }
+  if (plan.entries.some((e) => e.track.provider === 'audius')) {
+    out.push(
+      '',
+      'Música de artistas de Audius (audius.co); con --json cada pista incluye el enlace a su página.',
+    );
   }
   out.push('', `Repite este plan con --seed ${plan.seed}.`, '');
   return out.join('\n');

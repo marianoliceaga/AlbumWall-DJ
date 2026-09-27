@@ -203,32 +203,41 @@ Implementado en `packages/core/src/planner/` (fase 1).
 10. **Pistas sin BPM:** se dejan fuera con un aviso `missing-bpm`, también en el modo «solo estilos». Admitirlas con
     penalización (como sugiere `PROMPT.md`) se decidirá en la fase 2, cuando existan en datos reales.
 
-## Obtención de candidatos y BPM (`packages/sources`, fase 2)
+## Fuentes de música (`packages/sources`, fase 2)
 
-- **Candidatos:** `GET /search` con `genre:"<estilo>"` y variantes de texto, paginando de 10 en 10 hasta
-  `offset` 1000; GetSongBPM `/tempo/` cerca de los BPM objetivo (si funciona, ver notas); biblioteca del usuario
-  (guardadas, top, playlists propias). Cada pista acumula los estilos de las búsquedas que la encontraron.
-  Deduplicación por título normalizado + artista principal + duración ±3 s.
-- **Construcción incremental:** se priorizan los BPM de los primeros tramos para empezar a sonar pronto; el resto se
-  completa en segundo plano.
-- **Cadena de BPM:** override manual → caché → GetSongBPM → Deezer. Emparejamiento: ISRC si existe (D6); si no,
-  título y artista normalizados (sin `feat.`, sin «Remastered», sin «Radio Edit», conservando el nombre del
-  remix) y duración ±5 s. Varias coincidencias bajan la confianza.
-- **Errores de octava:** si las fuentes difieren en ×2 o ×½, se elige el valor dentro del rango típico del estilo
-  (`STYLE_TEMPO_RANGES` en `core`) y se marca `octaveAdjusted`.
-- **Red:** cola con concurrencia limitada por proveedor, backoff exponencial y respeto de `Retry-After`.
+Cada fuente implementa `CatalogProvider.fetchCandidates(request)`. `loadCandidates(spec, providers)` construye la
+petición a partir de la sesión (`stylesOf(spec)` y `bpmWindowsFor(spec)`: una ventana de BPM por tramo, ampliada a
+la tolerancia máxima de las relajaciones, 8 %) y junta los resultados sin duplicados.
 
-### Caché SQLite (borrador del esquema)
+- **Audius** (`AudiusProvider`): por cada estilo y ventana, `GET /tracks/search` con `genre`, `bpm_min`/`bpm_max`,
+  orden por popularidad y hasta 2 páginas de 100. Si se admite mitad/doble tempo, también la ventana a la mitad. El
+  estilo pedido y el género de Audius pasan a `styles`; el BPM se corrige de octava con `STYLE_TEMPO_RANGES` y la
+  confianza es 0,9 (fijado por el artista), 0,75 (análisis) o 0,6 (corregido). Se descartan pistas no
+  reproducibles y las que duran menos de 90 s o más de 12 min.
+- **Archivos locales** (`LocalLibraryProvider`): recorre la carpeta, lee etiquetas y usa las carpetas como estilos;
+  confianza 0,85 (etiquetas), 0,6 si se corrigió la octava. Devuelve toda la biblioteca: el planificador filtra.
+- **Sintético**: el catálogo de la fase 1, para pruebas sin red.
+- **Spotify** (futuro, opcional): exige Premium; se mantiene el diseño de la fase 0 para cuando haga falta.
+- **Red:** `HttpClient` secuencial con separación mínima entre peticiones (150 ms), reintentos en 429 y 5xx
+  (respetando `Retry-After`) y en errores de red, con backoff exponencial.
 
-| Tabla           | Contenido                                                                 | Retención                                          |
-| --------------- | ------------------------------------------------------------------------- | -------------------------------------------------- |
-| `track_meta`    | ID de Spotify, título, artistas, duración, URL de portada                 | TTL 24 h (la política solo permite caché temporal) |
-| `bpm`           | ID de Spotify → bpm, tonalidad, fuente, confianza, fecha, respuesta cruda | Persistente                                        |
-| `bpm_override`  | Correcciones manuales del usuario                                         | Persistente                                        |
-| `provider_miss` | Búsquedas sin resultado, para no repetirlas                               | TTL 7 días                                         |
-| `search_page`   | Página de búsqueda → IDs                                                  | TTL 6 h                                            |
+### Política por fuente (`PROVIDER_POLICIES` en `core`)
 
-Una orden «Borrar caché» vacía todo menos los overrides (con opción de borrarlos también).
+| Fuente           | ¿Puede solapar (fundidos)? | Motivo                                         |
+| ---------------- | -------------------------- | ---------------------------------------------- |
+| Audius           | Sí                         | El MP3 pasa por BatiDJ; la licencia lo permite |
+| Archivos locales | Sí                         | Audio del propio usuario                       |
+| Sintético        | Sí                         | Pruebas                                        |
+| Spotify          | **No**                     | La Developer Policy prohíbe solapar y mezclar  |
+
+El reproductor de la fase 3 hará **fundidos reales** entre pistas de Audius o locales (Web Audio) y transiciones
+secuenciales solo con Spotify.
+
+### Caché
+
+Fichero JSON por fuente en `$XDG_CACHE_HOME/batidj` (o `~/.cache/batidj`), detrás de la interfaz `Cache`:
+`audius.json` (páginas de búsqueda, 6 h) y `local-tags.json` (etiquetas por ruta + tamaño + fecha de
+modificación). `--no-cache` la desactiva. Se sustituirá por SQLite si crece (D9).
 
 ## Servidor (`apps/server`)
 
@@ -290,8 +299,10 @@ stateDiagram-v2
 
 ## CLI (`apps/cli`)
 
-- `batidj plan <opciones>`: con `--catalog synthetic` (fase 1) o `--catalog spotify` (fase 2); tabla con #,
-  inicio, título – artista, BPM (fuente, confianza), BPM objetivo, Δ %, tramo; `--json` para salida máquina.
+- `batidj plan <opciones>`: `--catalog audius` (por defecto), `local` (con `--music-dir` o `BATIDJ_MUSIC_DIR`),
+  `synthetic` o una combinación (`audius,local`). Muestra el progreso por stderr y una tabla con #, inicio, título –
+  artista, BPM (fuente, confianza), BPM objetivo, Δ %, tramo, un resumen de fuentes y la atribución a Audius;
+  `--json` incluye el enlace de cada pista.
 - `batidj login`: PKCE con redirect loopback propia (`http://127.0.0.1:8888/callback`, se registra como segunda
   redirect URI en el dashboard); tokens en `~/.config/batidj/tokens.json` con permisos 0600.
 - `batidj play`: envía el plan a un dispositivo Connect (modo «Cola Spotify»).
@@ -301,7 +312,8 @@ stateDiagram-v2
 
 - Vitest en la raíz con proyectos por paquete; `pnpm check` = ESLint + Prettier + `tsc --noEmit` + tests.
 - `core`: tests unitarios exhaustivos + catálogo sintético con semilla (~500 pistas) para el planificador.
-- `sources`: tests con respuestas HTTP grabadas (nunca red real en tests).
+- `sources`: tests con respuestas reales de Audius grabadas en `packages/sources/test/fixtures` y un MP3 con
+  etiquetas ID3 generado en el propio test (nunca red real en tests).
 - Orquestador: tests con reloj y reproductor simulados.
 
 ## Decisiones
@@ -319,11 +331,16 @@ stateDiagram-v2
 | D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22 |
 | D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                          |
 | D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                 |
+| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                |
+| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                    |
+| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                 |
 
 ## Riesgos y preguntas abiertas
 
-- **Cobertura de BPM** en estilos de nicho (p. ej. vallenato): GetSongBPM y Deezer pueden no tener datos. Mitigación:
-  overrides manuales y, en la fase 5, análisis local.
+- **Catálogo de Audius:** independiente; estilos latinos y comerciales tienen pocas pistas (reggaetón dio 58
+  candidatas). Mitigación: archivos locales, relajaciones y, más adelante, otras fuentes.
+- **Calidad del BPM y del género en Audius:** análisis automático y géneros elegidos por el artista; hay errores de
+  octava y géneros laxos. Mitigación: corrección de octava, confianza y overrides manuales (fase 4).
 - **Parámetros de `/tempo/`** de GetSongBPM y **términos de Deezer**: sin verificar (ver `docs/api-notes.md`).
 - **Calidad del filtro `genre:`** en la búsqueda de Spotify: se medirá en la fase 2; si es pobre, se añaden
   consultas de texto libre y la biblioteca del usuario.

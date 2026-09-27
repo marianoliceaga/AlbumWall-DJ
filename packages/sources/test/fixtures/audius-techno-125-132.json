@@ -1,0 +1,1044 @@
+{
+  "data": [
+    {
+      "id": "Ea93r",
+      "title": "Set Me Free",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 129.9,
+      "musical_key": "G flat major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 295,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/hi_mija/set-me-free",
+      "play_count": 72721,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmVAbs6fWFNWUgupGfLmAMP7b1E7WgB9NBitxk6M3GQxK8/480x480.jpg"
+      },
+      "user": {
+        "id": "3BP7M",
+        "name": "mija",
+        "handle": "hi_mija"
+      }
+    },
+    {
+      "id": "M6rrQ",
+      "title": "PREMIERE: Brennen Grey - Way Back",
+      "genre": "Techno",
+      "mood": "Aggressive",
+      "bpm": 130,
+      "musical_key": "B flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 377,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/BrennenGrey/premiere-brennen-grey-way-back",
+      "play_count": 61918,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmPWNcSLRAGNau9iVumdnjrUADs45KCqR8Y3wmhq4Weath/480x480.jpg"
+      },
+      "user": {
+        "id": "y4xBd",
+        "name": "Brennen Grey",
+        "handle": "BrennenGrey"
+      }
+    },
+    {
+      "id": "vR6EXPV",
+      "title": "Will Sparks - Annihilate ",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 128.4,
+      "musical_key": "D minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 165,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/revealedrec/will-sparks-annihilate",
+      "play_count": 24153,
+      "artwork": {
+        "480x480": "https://audius-04.staked.cloud/content/QmW9S5kWGFBYGgr1tZPqcKAZEKHEJ3CFjTG6Uc8y9VnP61/480x480.jpg"
+      },
+      "user": {
+        "id": "rbjXGz",
+        "name": "Revealed Recordings",
+        "handle": "revealedrec"
+      }
+    },
+    {
+      "id": "P6rXJ",
+      "title": "Sperm",
+      "genre": "Techno",
+      "mood": "Defiant",
+      "bpm": 130,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 288,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/boysnoize/sperm",
+      "play_count": 19500,
+      "artwork": {
+        "480x480": "https://audius-content-9.figment.io/content/QmWMzhtdHpwycCQNAMUANMQNHPLURVrByZ6VdyznNCmQ8K/480x480.jpg"
+      },
+      "user": {
+        "id": "eGolm",
+        "name": "Boys Noize",
+        "handle": "boysnoize"
+      }
+    },
+    {
+      "id": "VRpWyjQ",
+      "title": "PHAT",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 129.9,
+      "musical_key": "E flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 161,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/markcastdj/phat",
+      "play_count": 16029,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmRZfMp761VnytYFWfZ3aqowtAv7dJiWUzVpCWpSLoimxC/480x480.jpg"
+      },
+      "user": {
+        "id": "aA49o",
+        "name": "Mark Cast",
+        "handle": "markcastdj"
+      }
+    },
+    {
+      "id": "WY8aNQ0",
+      "title": "Aqua - Barbie Girl (Sak Noel Remix)",
+      "genre": "Techno",
+      "mood": "Upbeat",
+      "bpm": 129.6,
+      "musical_key": "B flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 162,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/saknoel/aqua-barbie-girl-sak-noel-remix",
+      "play_count": 8587,
+      "artwork": {
+        "480x480": "https://audius-content-12.figment.io/content/01H5QG60BR1GGY5GDYSN2NCQNC/480x480.jpg"
+      },
+      "user": {
+        "id": "KEYqz",
+        "name": "🍑 Sak Noel 🍑",
+        "handle": "saknoel"
+      }
+    },
+    {
+      "id": "REa3d11",
+      "title": "Pao Calderon - Konekt (Original Mix) 16bts-44100 MSTR",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 129.9,
+      "musical_key": "G flat major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 375,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/paocalderon/pao-calderon-konekt-original-mix-16bts-44100-mstr",
+      "play_count": 8430,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmXxAbJGfQgJxaa2Qms4GjaMYVKKFiYk4L4dTvy2FjKLGL/480x480.jpg"
+      },
+      "user": {
+        "id": "KbmzB6w",
+        "name": "Pao calderon",
+        "handle": "paocalderon"
+      }
+    },
+    {
+      "id": "QxVQW",
+      "title": "Shygirl \"Tasty\" (Boys Noize Extended Dub Mix)",
+      "genre": "Techno",
+      "mood": "Empowering",
+      "bpm": 129.9,
+      "musical_key": "E minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 391,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/boysnoize/shygirl-\"tasty\"-boys-noize-extended-dub-mix-265509",
+      "play_count": 8474,
+      "artwork": {
+        "480x480": "https://audius-creator-9.theblueprint.xyz/content/QmVskFW4Gr9WPnjSq9Wd7SiFmnwnt6AZhveYcD87h3r683/480x480.jpg"
+      },
+      "user": {
+        "id": "eGolm",
+        "name": "Boys Noize",
+        "handle": "boysnoize"
+      }
+    },
+    {
+      "id": "MYW4pJx",
+      "title": "Everything Will Be OK",
+      "genre": "Techno",
+      "mood": "Peaceful",
+      "bpm": 126,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 161,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/JustAGent/everything-will-be-ok",
+      "play_count": 7716,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/01J4R1ZDJDN9PRWMMZ8PENK2RZ/480x480.jpg"
+      },
+      "user": {
+        "id": "LKdXw",
+        "name": "Just A Gent",
+        "handle": "JustAGent"
+      }
+    },
+    {
+      "id": "aaqxqBE",
+      "title": "Jay Ancor, Erick T - Rise (Extended Mix)",
+      "genre": "Techno",
+      "mood": "Defiant",
+      "bpm": 127.9,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": true,
+      "duration": 330,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/ErickT_MX/jay-ancor-erick-t-rise-extended-mix",
+      "play_count": 7415,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/01J39P7RQ7BX756490BN67XKJK/480x480.jpg"
+      },
+      "user": {
+        "id": "J5Qy7",
+        "name": "Erick T",
+        "handle": "ErickT_MX"
+      }
+    },
+    {
+      "id": "w408kb",
+      "title": "BSNO, BadWolf, Mafflab - Bailar (Extended mix)__",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 131,
+      "musical_key": "B major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 328,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/Bsno/bsno-badwolf-mafflab-bailar-extended-mix__",
+      "play_count": 7349,
+      "artwork": {
+        "480x480": "https://audius-creator-9.theblueprint.xyz/content/01JSNA2E6ZSV8VX2NAD7AW1BSE/480x480.jpg"
+      },
+      "user": {
+        "id": "VvlJMxP",
+        "name": "BSNO",
+        "handle": "Bsno"
+      }
+    },
+    {
+      "id": "RN8K1",
+      "title": "Umek & Cosmic Boys - Evolution",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 128,
+      "musical_key": "D flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 368,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/dancingastro/umek-cosmic-boys-evolution-300161",
+      "play_count": 6777,
+      "artwork": {
+        "480x480": "https://audius.zeogrid.com/content/QmTAh26REC7VRQDq51NhwmxZVJNNMp562M8Y1XkKirnuuJ/480x480.jpg"
+      },
+      "user": {
+        "id": "n1dNy",
+        "name": "Dancing Astronaut",
+        "handle": "dancingastro"
+      }
+    },
+    {
+      "id": "7A2YXOr",
+      "title": "Mandragora_-_Turn Up Neto MAster test",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 128,
+      "musical_key": "F major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 326,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/holasoyneto/mandragora_-_turn-up-neto-master-test",
+      "play_count": 6722,
+      "artwork": {
+        "480x480": "https://audius.rickyrombo.com/content/QmWa8SMEky5FYR5amrg5wMW5fwA2C1M6LGRKRwLgcBU6cJ/480x480.jpg"
+      },
+      "user": {
+        "id": "w7Blk",
+        "name": "mandragora",
+        "handle": "holasoyneto"
+      }
+    },
+    {
+      "id": "pGmbJ2Y",
+      "title": "Jam & Spoon - Follow Me (Hidden Identity Remix)",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 129.6,
+      "musical_key": "C major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 228,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/BlackHoleRec/jam-spoon-follow-me-hidden-identity-remix",
+      "play_count": 6094,
+      "artwork": {
+        "480x480": "https://audius-creator-13.theblueprint.xyz/content/01J3CNRBBBMEDZT5C9NCMEKXNS/480x480.jpg"
+      },
+      "user": {
+        "id": "JE8Q7",
+        "name": "Black Hole Recordings",
+        "handle": "BlackHoleRec"
+      }
+    },
+    {
+      "id": "pkYgKzK",
+      "title": "GLFM ",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 130.9,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 210,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/broeybeats/glfm",
+      "play_count": 4182,
+      "artwork": {
+        "480x480": "https://val016.open-audio-validator.com/content/01JSKZ5HDKSPAB197JS8ZT51YC/480x480.jpg"
+      },
+      "user": {
+        "id": "DEKpo",
+        "name": "Broey.",
+        "handle": "broeybeats"
+      }
+    },
+    {
+      "id": "M67RV",
+      "title": "Leblanc - Cornfield Chase",
+      "genre": "Techno",
+      "mood": "Peaceful",
+      "bpm": 125.1,
+      "musical_key": "A minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 234,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/lblvnc/leblanc-cornfield-chase",
+      "play_count": 3547,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmagsidHqf7DhKMZSvmCDRLMBycVJBUo9i8BZmhCUpaXiW/480x480.jpg"
+      },
+      "user": {
+        "id": "LMbOB",
+        "name": "Leblanc",
+        "handle": "lblvnc"
+      }
+    },
+    {
+      "id": "GYYgbrb",
+      "title": "Corey James Ft. HENKO - Back In Time (Al Sharif Extended Remix)",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 128,
+      "musical_key": "G minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 238,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/alsharif760/corey-james-ft-henko-back-in-time-al-sharif-extended-remix",
+      "play_count": 15622,
+      "artwork": {
+        "480x480": "https://audius-03.staked.cloud/content/QmcCJXeLQHK6QQutbPguuVf731GqUPVSUET6mT5sHVMHhh/480x480.jpg"
+      },
+      "user": {
+        "id": "mvjYQBA",
+        "name": "Al Sharif",
+        "handle": "alsharif760"
+      }
+    },
+    {
+      "id": "n1ER5",
+      "title": "Golgotha's Static Flying Circus",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 130,
+      "musical_key": "D minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 361,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/downwardspiralm/golgothas-static-flying-circus-2741",
+      "play_count": 13934,
+      "artwork": {
+        "480x480": "https://audius-creator-14.theblueprint.xyz/content/QmVdbauq76Sjn8utdcxr9qfc17jm26D7hqsMBoU9U1d4KS/480x480.jpg"
+      },
+      "user": {
+        "id": "LK3YL",
+        "name": "Downward Spiral Mantra",
+        "handle": "downwardspiralm"
+      }
+    },
+    {
+      "id": "kZMOdBw",
+      "title": "VNTM - The Quest",
+      "genre": "Techno",
+      "mood": "Brooding",
+      "bpm": 128,
+      "musical_key": "A minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 282,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-the-quest",
+      "play_count": 13754,
+      "artwork": {
+        "480x480": "https://audius-creator-13.theblueprint.xyz/content/01HK5APY6X4SJZYJ6W87EV6749/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "QoBzlG",
+      "title": "Dark whispers of invocation of your pure soul",
+      "genre": "Techno",
+      "mood": "Aggressive",
+      "bpm": 130,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 207,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/JonnyDrumm/dark-whispers-of-invocation-of-your-pure-soul",
+      "play_count": 13492,
+      "artwork": {
+        "480x480": "https://validator.stuffisup.com/content/QmWAJhyxvL67vUiSaBau4vkEDmLQZphVZJshh5xxu6T8sf/480x480.jpg"
+      },
+      "user": {
+        "id": "Mw96o",
+        "name": "JonnyD",
+        "handle": "JonnyDrumm"
+      }
+    },
+    {
+      "id": "xvoPq",
+      "title": "R3SPAWN - I [Radio Edit]",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 128,
+      "musical_key": "D major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 169,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/r3spawnmusic/r3spawn-i-radio-edit",
+      "play_count": 2438,
+      "artwork": {
+        "480x480": "https://audius-creator-12.theblueprint.xyz/content/QmQQh7wA678G2WxTHJgCqmYYdmBgRYrLKngVRVq5Z1Vume/480x480.jpg"
+      },
+      "user": {
+        "id": "Avx7v",
+        "name": "R3SPAWN",
+        "handle": "r3spawnmusic"
+      }
+    },
+    {
+      "id": "WJPrll",
+      "title": "wax",
+      "genre": "Techno",
+      "mood": "Other",
+      "bpm": 129,
+      "musical_key": "G minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 174,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/westsweet/wax",
+      "play_count": 10722,
+      "artwork": {
+        "480x480": "https://audius-content-1.figment.io/content/01JTF9KRZ26S129767N1BY1BPN/480x480.jpg"
+      },
+      "user": {
+        "id": "8Pj0dE3",
+        "name": "Star",
+        "handle": "westsweet"
+      }
+    },
+    {
+      "id": "85Arm",
+      "title": "LE PEPÓ - 3",
+      "genre": "Techno",
+      "mood": "Empowering",
+      "bpm": 129.7,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 270,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/lepepo/le-pepó-3",
+      "play_count": 10212,
+      "artwork": {
+        "480x480": "https://audius-04.staked.cloud/content/QmSHYmjKWyeb8v2tu9oRYtfQ7sdwu5Ckv81JqMnC9G17Ms/480x480.jpg"
+      },
+      "user": {
+        "id": "51GXV",
+        "name": "LE PEPÓ ",
+        "handle": "lepepo"
+      }
+    },
+    {
+      "id": "kPydX",
+      "title": "Melodic Minimal Techno",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 125.5,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 3515,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/Technolovers/melodic-minimal-techno",
+      "play_count": 9608,
+      "artwork": {
+        "480x480": "https://val005.open-audio-validator.com/content/QmWJk1PFcdtaGRsxnonCZqNoJXBkgQUZPvebSUyaHf8L2s/480x480.jpg"
+      },
+      "user": {
+        "id": "lJZbl",
+        "name": "TechnoLovers3",
+        "handle": "Technolovers"
+      }
+    },
+    {
+      "id": "2drm0",
+      "title": "2021 New beginning",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 128,
+      "musical_key": "F major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 341,
+      "is_streamable": false,
+      "is_delete": true,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/MadsRoli/2021-new-beginning-220434",
+      "play_count": 9368,
+      "artwork": {
+        "480x480": "https://audius-figment-1-validator-19.figment.io/content/QmY1bRiuoCk2hofr7haTC1fWnSmFXfiWcH9xBvmfd6AQsQ/480x480.jpg"
+      },
+      "user": {
+        "id": "DyR7Z",
+        "name": "mads bjorn-roli",
+        "handle": "MadsRoli"
+      }
+    },
+    {
+      "id": "JGRjKo0",
+      "title": "VNTM - Whispers [Open Source 01]",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 129.7,
+      "musical_key": "G minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 330,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-whispers-open-source-01-2",
+      "play_count": 8867,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/01HF75Y2BJRT5A9ZH6K0MVJRAQ/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "ryOKG59",
+      "title": "VNTM - Versus",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 128,
+      "musical_key": "D flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 367,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-versus",
+      "play_count": 8760,
+      "artwork": {
+        "480x480": "https://validator.stuffisup.com/content/01HMR5NDW0VE33216W5AFFD9AC/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "OP5XQmg",
+      "title": "VNTM - Seven (Original Mix)",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 131,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 388,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-seven-original-mix",
+      "play_count": 8696,
+      "artwork": {
+        "480x480": "https://audius-creator-14.theblueprint.xyz/content/01HFPH5JCWSJ9WZ0P019VKG1A1/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "1jBXY",
+      "title": "NEUROMASTER - Give Me Da Bass - $BASS $NXR 👽",
+      "genre": "Techno",
+      "mood": "Empowering",
+      "bpm": 126.2,
+      "musical_key": "F minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 87,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/NEUROMASTER/neuromaster-give-me-da-bass-bass-nxr-👽",
+      "play_count": 8698,
+      "artwork": {
+        "480x480": "https://val011.open-audio-validator.com/content/QmRBuWCRmBnoe7sfNkrRV2uG7wzPwPzb9MqBJUir1qNT9x/480x480.jpg"
+      },
+      "user": {
+        "id": "nddY2",
+        "name": "NEUROMASTER",
+        "handle": "NEUROMASTER"
+      }
+    },
+    {
+      "id": "X6y91JJ",
+      "title": "VNTM - Polyverse",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 128,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 427,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-polyverse",
+      "play_count": 8559,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/01HM94AQC1YPYS8FCD0YHKZQQF/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "rWv7JMG",
+      "title": "VNTM - Surrealism [Open Source 02]",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 126,
+      "musical_key": "B flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 371,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-surrealism-open-source-02",
+      "play_count": 8384,
+      "artwork": {
+        "480x480": "https://cn1.mainnet.audiusindex.org/content/01HGD8PSPYT1X4KXXF8YWA233A/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "JG3Pk",
+      "title": "I Miss The Club",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 125,
+      "musical_key": "D minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 177,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/DaiBurger/i-miss-the-club-426507",
+      "play_count": 1781,
+      "artwork": {
+        "480x480": "https://audius-creator-7.theblueprint.xyz/content/QmbMVMCTZG3Py87MvXdEE5gTGjNgy3s3ux9iznpNJH2ZxP/480x480.jpg"
+      },
+      "user": {
+        "id": "PWjXm",
+        "name": "Lil’ Big Mac 🌈",
+        "handle": "DaiBurger"
+      }
+    },
+    {
+      "id": "7OXkr",
+      "title": "Mandragora x Devochka - Shiva Style",
+      "genre": "Techno",
+      "mood": "Defiant",
+      "bpm": 127.9,
+      "musical_key": "D minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 259,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/holasoyneto/mandragora-x-devochka-shiva-style-339625",
+      "play_count": 1799,
+      "artwork": {
+        "480x480": "https://cn1.mainnet.audiusindex.org/content/QmY762CW7SokDWLyapXkv926fCWZUiWEDvwuo8yaGFSAYL/480x480.jpg"
+      },
+      "user": {
+        "id": "w7Blk",
+        "name": "mandragora",
+        "handle": "holasoyneto"
+      }
+    },
+    {
+      "id": "qJwEaEm",
+      "title": "Deadmau5, Kaskade - I Remember (PLN Remix)",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 125.1,
+      "musical_key": "B major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 198,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/plnmusic/deadmau5-kaskade-i-remember-pln-remix",
+      "play_count": 8122,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/Qmb4XHsxEH91WRSA4Rhpytr3Wvq7aQRZFxK8FKVHFkd2Ci/480x480.jpg"
+      },
+      "user": {
+        "id": "KVgEx3o",
+        "name": "PLN",
+        "handle": "plnmusic"
+      }
+    },
+    {
+      "id": "Oxm61",
+      "title": "Solomun  Tomorrowland Belgium 2019",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 125.2,
+      "musical_key": "E minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 7126,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/Technolovers/solomun-tomorrowland-belgium-2019",
+      "play_count": 8049,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmRdPM9S4U9FUZbHetSoJHNyWbsKFyuiLfiizykvEA1QkM/480x480.jpg"
+      },
+      "user": {
+        "id": "lJZbl",
+        "name": "TechnoLovers3",
+        "handle": "Technolovers"
+      }
+    },
+    {
+      "id": "7y5ZE9",
+      "title": "Wizzy & Wiley, BOYEZ - Sound Freak",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 128.9,
+      "musical_key": "G minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 253,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/wizzyandwiley/wizzy-wiley-boyez-sound-freak",
+      "play_count": 7668,
+      "artwork": {
+        "480x480": "https://audius.rickyrombo.com/content/01HHQGKSMETZTSGDZN91BVFJGD/480x480.jpg"
+      },
+      "user": {
+        "id": "jb70BY1",
+        "name": "Wizzy & Wiley",
+        "handle": "wizzyandwiley"
+      }
+    },
+    {
+      "id": "zb0dAbq",
+      "title": "VNTM - The Loophole",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 130,
+      "musical_key": "B flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 391,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/vntmofficial/vntm-the-loophole",
+      "play_count": 7276,
+      "artwork": {
+        "480x480": "https://audius-creator-17.theblueprint.xyz/content/01HKCXTW69H90DS0KBZ99MM66J/480x480.jpg"
+      },
+      "user": {
+        "id": "z9Zllq",
+        "name": "VNTM",
+        "handle": "vntmofficial"
+      }
+    },
+    {
+      "id": "rzQyN",
+      "title": "That Stinks Man",
+      "genre": "Techno",
+      "mood": "Empowering",
+      "bpm": 126.1,
+      "musical_key": "C major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 171,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/ATOMICOUTLAW/that-stinks-man",
+      "play_count": 6969,
+      "artwork": {
+        "480x480": "https://val018.open-audio-validator.com/content/QmPncS7LRyF5w7NofY3cZY8R6ZcrU3iThMjdNGUjfPGCnE/480x480.jpg"
+      },
+      "user": {
+        "id": "ZkG7E",
+        "name": "Atomic Outlaw",
+        "handle": "ATOMICOUTLAW"
+      }
+    },
+    {
+      "id": "3vwdZ",
+      "title": "Friz of Soul - In Our Thoughts",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 131.8,
+      "musical_key": "A minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 225,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/frizofficial/friz-of-soul-in-our-thoughts",
+      "play_count": 6971,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmSUuwZAAdE469aVcaLN5rgT9nXk3rFRfNKnoUoACg3Q1R/480x480.jpg"
+      },
+      "user": {
+        "id": "eYorL",
+        "name": "Friz of Soul",
+        "handle": "frizofficial"
+      }
+    },
+    {
+      "id": "5Q0R6",
+      "title": "Wax Motif ft. Diddy - Divided Souls",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 125,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 401,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/WaxMotif/wax-motif-ft.-diddy-divided-souls-104390",
+      "play_count": 1507,
+      "artwork": {
+        "480x480": "https://audius.rickyrombo.com/content/QmcoSjY3bYSPpP3KuWnBPkHKoYyr4wursYg1zKNNVyJUYa/480x480.jpg"
+      },
+      "user": {
+        "id": "nojAd",
+        "name": "Wax Motif",
+        "handle": "WaxMotif"
+      }
+    }
+  ]
+}

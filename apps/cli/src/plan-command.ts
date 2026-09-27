@@ -4,11 +4,16 @@ import {
   parseSessionInput,
   parseSpecDocument,
   planMix,
+  PROVIDER_POLICIES,
   validateSpec,
+  type CandidateTrack,
   type PlanWarning,
+  type ProviderId,
   type SessionInput,
+  type SessionSpec,
   type SpecError,
 } from '@batidj/core';
+import { HttpError, loadCandidates, type CatalogProvider } from '@batidj/sources';
 import type { CliIo } from './io';
 import { formatPlanTable } from './table';
 
@@ -25,6 +30,9 @@ export interface PlanOptions {
   trim?: string;
   seed?: string;
   catalog?: string;
+  musicDir?: string;
+  /** False with --no-cache. */
+  cache?: boolean;
   json?: boolean;
 }
 
@@ -34,6 +42,10 @@ export const EXIT_UNAVAILABLE = 2;
 
 /** Seed of the synthetic catalog; fixed so every run sees the same tracks. */
 const SYNTHETIC_CATALOG_SEED = 1;
+
+export const DEFAULT_CATALOG = 'audius';
+const CATALOGS = ['audius', 'local', 'synthetic', 'spotify'] as const;
+type Catalog = (typeof CATALOGS)[number];
 
 function sourceText(input: SessionInput, error: SpecError): string | undefined {
   const value =
@@ -93,19 +105,13 @@ export async function runPlan(options: PlanOptions, io: CliIo): Promise<number> 
     return EXIT_BAD_INPUT;
   }
 
-  const catalog = options.catalog ?? 'synthetic';
-  if (catalog === 'spotify') {
-    io.err(
-      '--catalog: el catálogo de Spotify llega en la fase 2; de momento usa --catalog synthetic.\n',
-    );
-    return EXIT_UNAVAILABLE;
-  }
-  if (catalog !== 'synthetic') {
-    io.err(`--catalog: origen desconocido «${catalog}»; usa synthetic o spotify.\n`);
-    return EXIT_BAD_INPUT;
-  }
+  const catalogs = parseCatalogs(options.catalog ?? DEFAULT_CATALOG, io);
+  if (typeof catalogs === 'number') return catalogs;
 
-  const plan = planMix(spec, generateSyntheticCatalog({ seed: SYNTHETIC_CATALOG_SEED }));
+  const loaded = await loadPool(spec, catalogs, options, io);
+  if (typeof loaded === 'number') return loaded;
+
+  const plan = planMix(spec, loaded.tracks);
   if (input.shape !== undefined && spec.segments) {
     const ignored: PlanWarning = {
       code: 'ignored-option',
@@ -114,7 +120,80 @@ export async function runPlan(options: PlanOptions, io: CliIo): Promise<number> 
     plan.warnings.unshift(ignored);
   }
 
-  if (options.json) io.out(`${JSON.stringify({ spec, plan }, null, 2)}\n`);
-  else io.out(formatPlanTable(plan, spec, { catalogLabel: 'sintético' }));
+  if (options.json) io.out(`${JSON.stringify({ spec, sources: loaded.notes, plan }, null, 2)}\n`);
+  else {
+    const catalogLabel = catalogs.map((c) => PROVIDER_POLICIES[c as ProviderId].label).join(' + ');
+    io.out(formatPlanTable(plan, spec, { catalogLabel, sourceNotes: loaded.notes }));
+  }
   return EXIT_OK;
+}
+
+function parseCatalogs(text: string, io: CliIo): Catalog[] | number {
+  const names = [
+    ...new Set(
+      text
+        .split(',')
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  const unknown = names.filter((n) => !(CATALOGS as readonly string[]).includes(n));
+  if (names.length === 0 || unknown.length > 0) {
+    io.err(
+      `--catalog: origen desconocido «${unknown.join(', ') || text}»; usa audius, local o synthetic (se pueden combinar: audius,local).\n`,
+    );
+    return EXIT_BAD_INPUT;
+  }
+  if (names.includes('spotify')) {
+    io.err(
+      '--catalog: Spotify exige una cuenta Premium para desarrollar y reproducir; usa audius o local.\n',
+    );
+    return EXIT_UNAVAILABLE;
+  }
+  return names as Catalog[];
+}
+
+async function loadPool(
+  spec: SessionSpec,
+  catalogs: Catalog[],
+  options: PlanOptions,
+  io: CliIo,
+): Promise<{ tracks: CandidateTrack[]; notes: string[] } | number> {
+  const useCache = options.cache !== false;
+  const providers: CatalogProvider[] = [];
+  const tracks: CandidateTrack[] = [];
+  const notes: string[] = [];
+  for (const catalog of catalogs) {
+    if (catalog === 'synthetic') {
+      tracks.push(...generateSyntheticCatalog({ seed: SYNTHETIC_CATALOG_SEED }));
+    } else if (catalog === 'audius') {
+      providers.push(await io.sources.audius({ useCache }));
+    } else if (catalog === 'local') {
+      const dir = options.musicDir ?? io.env.BATIDJ_MUSIC_DIR;
+      if (!dir) {
+        io.err(
+          '--catalog local: indica la carpeta de música con --music-dir o la variable BATIDJ_MUSIC_DIR.\n',
+        );
+        return EXIT_BAD_INPUT;
+      }
+      providers.push(await io.sources.local(dir, { useCache }));
+    }
+  }
+  try {
+    const loaded = await loadCandidates(spec, providers, (message) => io.err(`… ${message}\n`));
+    tracks.push(...loaded.tracks);
+    notes.push(...loaded.notes);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const detail = error.status === 0 ? 'sin conexión' : `HTTP ${error.status}`;
+      io.err(`No se pudo consultar Audius (${detail}). Prueba más tarde o usa --catalog local.\n`);
+      return EXIT_UNAVAILABLE;
+    }
+    if (error instanceof Error && error.message.startsWith('No se puede leer la carpeta')) {
+      io.err(`--music-dir: ${error.message}\n`);
+      return EXIT_BAD_INPUT;
+    }
+    throw error;
+  }
+  return { tracks, notes };
 }

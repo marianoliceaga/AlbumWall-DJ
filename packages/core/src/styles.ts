@@ -86,3 +86,21 @@ export function neighborStyles(style: string): string[] {
   }
   return out;
 }
+
+/**
+ * Settles ×2/×½ BPM detection errors: if the value falls outside every given style's typical range
+ * but its double or half falls inside one, returns that. Unknown styles leave the value as is.
+ */
+export function correctOctave(
+  bpm: number,
+  styles: readonly string[],
+  ranges: Record<string, readonly [number, number]> = STYLE_TEMPO_RANGES,
+): { bpm: number; adjusted: boolean } {
+  const known = styles.map((s) => ranges[normalizeStyle(s)]).filter((r) => r !== undefined);
+  const fits = (value: number) => known.some(([lo, hi]) => value >= lo && value <= hi);
+  if (known.length === 0 || fits(bpm)) return { bpm, adjusted: false };
+  for (const candidate of [bpm * 2, bpm / 2]) {
+    if (fits(candidate)) return { bpm: candidate, adjusted: true };
+  }
+  return { bpm, adjusted: false };
+}

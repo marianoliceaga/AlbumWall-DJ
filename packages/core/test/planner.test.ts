@@ -107,6 +107,7 @@ describe('planMix — acceptance criteria', () => {
   it('4b. a track reported at 87 BPM plays as 174', () => {
     const track: CandidateTrack = {
       id: 'half',
+      provider: 'synthetic',
       uri: 'synthetic:track:half',
       title: 'Half Time',
       artists: ['Solo'],

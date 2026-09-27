@@ -1,7 +1,80 @@
+import { readFileSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CommanderError } from 'commander';
-import type { CliIo } from '../src/io';
+import {
+  AudiusProvider,
+  HttpClient,
+  LocalLibraryProvider,
+  type AudiusTrack,
+  type FetchLike,
+  type LocalTrackMetadata,
+} from '@batidj/sources';
+import type { CliIo, SourceFactory } from '../src/io';
 import { buildProgram } from '../src/program';
+
+const TECHNO = (
+  JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../packages/sources/test/fixtures/audius-techno-125-132.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as { data: AudiusTrack[] }
+).data;
+
+/** Audius answers with the recorded techno page (or fails with the given status). */
+function recordedAudius(status = 200): FetchLike {
+  return async (url) => {
+    const params = new URL(url).searchParams;
+    const techno =
+      params.get('genre') === 'Techno' &&
+      params.get('offset') === '0' &&
+      Number(params.get('bpm_min')) > 100;
+    return {
+      ok: status === 200,
+      status,
+      headers: { get: () => null },
+      json: async () => ({ data: techno ? TECHNO : [] }),
+    };
+  };
+}
+
+/** Local library whose files all read as techno at 125–131 BPM. */
+const localTags = async (path: string): Promise<LocalTrackMetadata> => {
+  const n = Number(/(\d+)\.mp3$/.exec(path)?.[1] ?? 0);
+  return {
+    title: `Local ${n}`,
+    artist: `Artista ${n}`,
+    genres: ['Techno'],
+    bpm: 125 + (n % 7),
+    durationSec: 360,
+  };
+};
+
+function fakeSources(audiusStatus = 200): SourceFactory {
+  return {
+    audius: async () =>
+      new AudiusProvider({
+        http: new HttpClient({
+          fetch: recordedAudius(audiusStatus),
+          sleep: async () => {},
+          maxRetries: 0,
+        }),
+      }),
+    local: async (root) => new LocalLibraryProvider(root, { readMetadata: localTags }),
+  };
+}
+
+async function musicDir(count: number): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'batidj-cli-music-'));
+  for (let i = 1; i <= count; i++) await writeFile(join(root, `track${i}.mp3`), 'x');
+  return root;
+}
 
 interface Run {
   stdout: string;
@@ -10,7 +83,14 @@ interface Run {
   error?: CommanderError;
 }
 
-async function run(args: string[], files: Record<string, string> = {}): Promise<Run> {
+async function run(
+  args: string[],
+  files: Record<string, string> = {},
+  {
+    sources = fakeSources(),
+    env = {},
+  }: { sources?: SourceFactory; env?: Record<string, string> } = {},
+): Promise<Run> {
   const result: Run = { stdout: '', stderr: '', exitCode: undefined };
   const io: CliIo = {
     out: (s) => (result.stdout += s),
@@ -22,6 +102,8 @@ async function run(args: string[], files: Record<string, string> = {}): Promise<
     },
     randomSeed: () => 99,
     setExitCode: (code) => (result.exitCode = code),
+    env,
+    sources,
   };
   const program = buildProgram(io).exitOverride();
   for (const sub of program.commands) sub.exitOverride();
@@ -34,6 +116,11 @@ async function run(args: string[], files: Record<string, string> = {}): Promise<
   return result;
 }
 
+/** The phase 1 behaviour, on the offline synthetic catalog. */
+function runSynthetic(args: string[], files: Record<string, string> = {}) {
+  return run([...args, '--catalog', 'synthetic'], files);
+}
+
 describe('batidj CLI', () => {
   it('lists the plan, play and login commands in help', async () => {
     const { stdout } = await run(['--help']);
@@ -43,7 +130,7 @@ describe('batidj CLI', () => {
   });
 
   it('prints a plan table with segments, warnings and the seed', async () => {
-    const { stdout, exitCode } = await run([
+    const { stdout, exitCode } = await runSynthetic([
       'plan',
       '--styles',
       'house, nu disco',
@@ -62,12 +149,12 @@ describe('batidj CLI', () => {
   });
 
   it('uses a random seed when none is given and shows it', async () => {
-    const { stdout } = await run(['plan', '--styles', 'techno', '--duration', '20m']);
+    const { stdout } = await runSynthetic(['plan', '--styles', 'techno', '--duration', '20m']);
     expect(stdout).toContain('semilla 99');
   });
 
   it('marks double-time tracks', async () => {
-    const { stdout } = await run([
+    const { stdout } = await runSynthetic([
       'plan',
       '--styles',
       'drum and bass',
@@ -80,7 +167,7 @@ describe('batidj CLI', () => {
   });
 
   it('prints JSON with the spec and the plan', async () => {
-    const { stdout } = await run([
+    const { stdout } = await runSynthetic([
       'plan',
       '--styles',
       'techno',
@@ -135,7 +222,7 @@ describe('batidj CLI', () => {
   });
 
   it('warns that --shape is ignored with --plan', async () => {
-    const { stdout } = await run([
+    const { stdout } = await runSynthetic([
       'plan',
       '--plan',
       '10m@120[house]',
@@ -147,10 +234,116 @@ describe('batidj CLI', () => {
     expect(stdout).toContain('--shape se ignora cuando hay --plan.');
   });
 
-  it('says the Spotify catalog is not available yet', async () => {
+  it('explains that Spotify needs Premium', async () => {
     const { stderr, exitCode } = await run(['plan', '--styles', 'techno', '--catalog', 'spotify']);
     expect(exitCode).toBe(2);
-    expect(stderr).toContain('fase 2');
+    expect(stderr).toContain('Premium');
+  });
+
+  it('plans from Audius by default, with progress, sources and attribution', async () => {
+    const { stdout, stderr, exitCode } = await run([
+      'plan',
+      '--styles',
+      'techno',
+      '--bpm',
+      '125-132',
+      '--duration',
+      '30m',
+    ]);
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('catálogo Audius');
+    expect(stdout).toMatch(/\(audius, \d+ %\)/);
+    expect(stdout).toContain('Fuentes:');
+    expect(stdout).toContain('Música de artistas de Audius');
+    expect(stderr).toContain('… Audius: techno 125–132 BPM, página 1…');
+  });
+
+  it('includes links and source notes in JSON', async () => {
+    const { stdout } = await run([
+      'plan',
+      '--styles',
+      'techno',
+      '--bpm',
+      '125-132',
+      '--duration',
+      '20m',
+      '--json',
+    ]);
+    const data = JSON.parse(stdout) as {
+      sources: string[];
+      plan: { entries: { track: { externalUrl: string } }[] };
+    };
+    expect(data.sources[0]).toMatch(/^Audius: \d+ pistas candidatas\.$/);
+    expect(data.plan.entries[0]?.track.externalUrl).toMatch(/^https:\/\/audius\.co\//);
+  });
+
+  it('plans from a local folder and combines catalogs', async () => {
+    const dir = await musicDir(12);
+    const local = await run([
+      'plan',
+      '--styles',
+      'techno',
+      '--duration',
+      '30m',
+      '--catalog',
+      'local',
+      '--music-dir',
+      dir,
+    ]);
+    expect(local.exitCode).toBe(0);
+    expect(local.stdout).toContain('catálogo archivos locales');
+    expect(local.stdout).toContain('(etiquetas, 85 %)');
+
+    const both = await run(
+      [
+        'plan',
+        '--styles',
+        'techno',
+        '--bpm',
+        '125-132',
+        '--duration',
+        '30m',
+        '--catalog',
+        'audius,local',
+      ],
+      {},
+      { env: { BATIDJ_MUSIC_DIR: dir } },
+    );
+    expect(both.exitCode).toBe(0);
+    expect(both.stdout).toContain('catálogo Audius + archivos locales');
+  });
+
+  it('asks for the music folder and reports unreadable ones', async () => {
+    const missing = await run(['plan', '--styles', 'techno', '--catalog', 'local']);
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stderr).toContain('--music-dir');
+    const bad = await run([
+      'plan',
+      '--styles',
+      'techno',
+      '--catalog',
+      'local',
+      '--music-dir',
+      '/no/such/dir',
+    ]);
+    expect(bad.exitCode).toBe(1);
+    expect(bad.stderr).toContain('No se puede leer la carpeta de música');
+  });
+
+  it('reports Audius being down', async () => {
+    const { stderr, exitCode } = await run(
+      ['plan', '--styles', 'techno', '--bpm', '125-132'],
+      {},
+      { sources: fakeSources(503) },
+    );
+    expect(exitCode).toBe(2);
+    expect(stderr).toContain('No se pudo consultar Audius (HTTP 503)');
+  });
+
+  it('rejects unknown catalogs', async () => {
+    const { stderr, exitCode } = await run(['plan', '--styles', 'techno', '--catalog', 'napster']);
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('origen desconocido «napster»');
   });
 
   it('reports play as not implemented yet', async () => {

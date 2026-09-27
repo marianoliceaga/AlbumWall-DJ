@@ -1,7 +1,48 @@
-# Notas de API (fase 0)
+# Notas de API
 
-Verificado el 2026-09-24. Este documento recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto
-para el diseño. Cuando algo contradice `PROMPT.md`, se indica y manda lo que dice aquí.
+Fase 0 verificada el 2026-09-24; Audius y archivos locales añadidos en la fase 2 (2026-09-27). Este documento
+recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para el diseño. Cuando algo contradice
+`PROMPT.md`, se indica y manda lo que dice aquí.
+
+> **Cambio de rumbo (fase 2).** Spotify exige una cuenta **Premium** tanto para crear la app (Client ID) como para
+> controlar la reproducción. Las fuentes principales pasan a ser **Audius** (gratis) y **archivos locales**;
+> Spotify queda como fuente opcional para quien tenga Premium. Las secciones de Spotify se conservan como referencia.
+
+## Audius (verificado con peticiones reales desde este entorno)
+
+- API REST pública en `https://api.audius.co/v1`. **Leer no necesita clave**; con una clave gratuita
+  (`api.audius.co/plans`) suben los límites. BatiDJ envía `app_name=batidj` y un `User-Agent` propio (un cliente
+  sin él recibió 403).
+- `GET /tracks/search`: `query`, `genre` (lista cerrada de géneros de Audius), `mood`, `key`, **`bpm_min`,
+  `bpm_max`**, `sort_method` (`relevant`, `popular`, `recent`), `limit` (admite 100 o más), `offset`. Con
+  `genre=Techno&bpm_min=125&bpm_max=132` devolvió 50 pistas, todas en ese rango.
+- Cada pista trae **`bpm`** y **`musical_key`** (análisis propio con Essentia y libKeyFinder; `is_custom_bpm` indica
+  que lo fijó el artista), `genre`, `mood`, `duration` (s), `artwork`, `permalink`, `user.name`, `is_streamable`,
+  `is_stream_gated` y `stream_conditions`.
+- Tonalidad en palabras: «G flat minor», «E minor»… → `parseAnyKey` la pasa a Camelot.
+- A veces el BPM viene a la mitad (64,9 en un techno) → `correctOctave` lo dobla si el estilo lo pide y baja la
+  confianza. También se busca en la ventana de BPM a la mitad para no perder esas pistas.
+- Muchos resultados son **sesiones de DJ de una hora**: se descartan fuera de 90–720 s.
+- `GET /tracks/{id}/stream` redirige (302) al **MP3 completo**; admite peticiones por rangos (206). Con
+  `no_redirect=true` devuelve la URL en JSON.
+- **Licencia:** la Audius Open Music License (2 de julio de 2025) concede a los reproductores («Music Players») el
+  derecho a «reproduce, publicly perform, distribute, … stream, and otherwise use in whole or part» las pistas. La
+  atribución es obligatoria en usos comerciales; BatiDJ atribuye siempre (artista y enlace a la pista).
+  **Pendiente:** leer los API Terms (`audius.co/legal/api-terms` devolvía error 500).
+- Los artistas pueden desactivar el acceso por API a sus pistas: esas no aparecen o no son reproducibles.
+- **Catálogo:** artistas independientes, fuerte en electrónica y hip hop; no tiene los catálogos de las grandes
+  discográficas. Estilos sin género propio en Audius (reggaetón, nu disco, minimal…) se buscan como género padre +
+  texto (`Latin` + «reggaeton»).
+
+## Archivos locales
+
+- Etiquetas leídas con `music-metadata` (MIT): `bpm` (ID3 `TBPM`), `key` (`TKEY`; se aceptan Camelot, Open Key y
+  nombres), `genre`, título, artista y duración. Formatos: MP3, FLAC, M4A/AAC, OGG/Opus, WAV y AIFF.
+- Sin título ni artista en las etiquetas se usa el nombre del archivo («Artista - Título»). Las **carpetas cuentan
+  como estilos**, porque muchos DJ organizan su música por género.
+- Las pistas sin BPM en las etiquetas se listan pero el planificador las deja fuera (aviso). El análisis de BPM a
+  partir del audio queda para la fase 5.
+- Al ser audio propio, no hay restricciones de plataforma sobre fundidos ni cambios de tempo.
 
 ## Cómo se verificó
 
@@ -164,6 +205,8 @@ limitar la concurrencia.
 6. `typescript-eslint` (8.70) solo admite TypeScript < 6.1, así que se fija **TypeScript 6.0** en lugar de la 7.
 
 ## Red del entorno cloud
+
+`api.audius.co` y los nodos de contenido de Audius **son accesibles** desde este entorno. Para Spotify:
 
 Para la fase 2 con datos reales **desde este entorno cloud** hay que permitir en la política de red:
 `api.spotify.com`, `accounts.spotify.com`, `sdk.scdn.co`, `api.getsong.co` (y/o `api.getsongbpm.com`) y

@@ -39,18 +39,25 @@ export function camelotFromPitchClass(pitchClass: number, minor: boolean): Camel
 }
 
 /**
- * Parses key names such as "Em", "F#m", "Bb", "Dbm", "A♭ major", "C minor".
- * Returns undefined when the text is not a recognizable key.
+ * Parses key names such as "Em", "F#m", "Bb", "Dbm", "A♭ major", "C minor" or "G flat minor".
+ * A lone lowercase "m" means minor and an uppercase "M" major. Returns undefined when the text is
+ * not a recognizable key.
  */
 export function parseKeyName(text: string): CamelotKey | undefined {
-  const m = /^\s*([A-Ga-g])\s*([#♯b♭]?)\s*(m|min|minor|maj|major)?\s*$/.exec(text);
+  const m = /^\s*([A-G])\s*(#|♯|b|♭|\s+sharp|\s+flat)?\s*(m|M|min|minor|maj|major)?\s*$/i.exec(
+    text,
+  );
   if (!m) return undefined;
-  const [, letter = '', accidental = '', mode = ''] = m;
-  const acc =
-    accidental === '♯' ? '#' : accidental === '♭' || accidental === 'b' ? 'B' : accidental;
+  const [, letter = '', rawAccidental = '', mode = ''] = m;
+  const accidental = rawAccidental.trim().toLowerCase();
+  const acc = ['#', '♯', 'sharp'].includes(accidental)
+    ? '#'
+    : ['b', '♭', 'flat'].includes(accidental)
+      ? 'B'
+      : '';
   const pc = PITCH_CLASSES[letter.toUpperCase() + acc];
   if (pc === undefined) return undefined;
-  const minor = mode === 'm' || mode === 'min' || mode === 'minor';
+  const minor = mode === 'm' || /^min(or)?$/i.test(mode);
   return camelotFromPitchClass(pc, minor);
 }
 
@@ -65,6 +72,17 @@ export function openKeyToCamelot(text: string): CamelotKey | undefined {
 
 export function isCamelotKey(text: string): text is CamelotKey {
   return /^(?:[1-9]|1[0-2])[AB]$/.test(text);
+}
+
+/** Any common key notation: Camelot ("8A", "08A"), Open Key ("1m") or a key name ("A minor"). */
+export function parseAnyKey(text: string): CamelotKey | undefined {
+  const trimmed = text.trim();
+  const camelot = /^0?(\d{1,2})([AB])$/i.exec(trimmed);
+  if (camelot) {
+    const key = `${Number(camelot[1])}${(camelot[2] ?? '').toUpperCase()}`;
+    return isCamelotKey(key) ? key : undefined;
+  }
+  return openKeyToCamelot(trimmed) ?? parseKeyName(trimmed);
 }
 
 /**

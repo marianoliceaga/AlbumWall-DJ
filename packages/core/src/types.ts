@@ -52,7 +52,11 @@ type CamelotNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 /** Camelot wheel notation: A = minor, B = major. */
 export type CamelotKey = `${CamelotNumber}${'A' | 'B'}`;
 
-export type BpmSource = 'manual' | 'getsongbpm' | 'deezer' | 'analysis' | 'synthetic';
+export type BpmSource =
+  'manual' | 'audius' | 'tags' | 'getsongbpm' | 'deezer' | 'analysis' | 'synthetic';
+
+/** Where a track comes from; decides how it is played (see providers.ts). */
+export type ProviderId = 'synthetic' | 'audius' | 'local' | 'spotify';
 
 export interface BpmInfo {
   bpm: number;
@@ -67,14 +71,17 @@ export interface BpmInfo {
 }
 
 export interface CandidateTrack {
+  /** Unique across providers, prefixed with the provider ("audius:…", "local:…"). */
   id: string;
+  provider: ProviderId;
   uri: string;
   title: string;
   artists: string[];
   durationSec: number;
   imageUrl?: string;
-  spotifyUrl?: string;
-  /** Styles of the searches that found this track (Spotify artist genres are deprecated). */
+  /** Page of the track on its service, for attribution. */
+  externalUrl?: string;
+  /** Styles of the searches that found this track, plus its own genre tags. */
   styles: string[];
   bpm?: BpmInfo;
 }

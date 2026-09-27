@@ -1,0 +1,264 @@
+{
+  "data": [
+    {
+      "id": "KV6W2",
+      "title": "weve lost techno",
+      "genre": "Techno",
+      "mood": "Gritty",
+      "bpm": 64.9,
+      "musical_key": "C minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 315,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/stripess/weve-lost-techno-456792",
+      "play_count": 7841,
+      "artwork": {
+        "480x480": "https://audius-creator-11.theblueprint.xyz/content/QmfSHZZwjLCA6Hk2Kz4H23wxg2SPHv7yEJFPNcqKNKAMc5/480x480.jpg"
+      },
+      "user": {
+        "id": "emly5",
+        "name": "kasp (fka stripess)",
+        "handle": "stripess"
+      }
+    },
+    {
+      "id": "Ja8NY",
+      "title": "Seedy Jazz - TrackWolves Best Of 2021 DJ Mix",
+      "genre": "Techno",
+      "mood": "Easygoing",
+      "bpm": 62.5,
+      "musical_key": "E flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 3846,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/trackwolves/seedy-jazz-trackwolves-best-of-2021-dj-mix-1",
+      "play_count": 922,
+      "artwork": {
+        "480x480": "https://audius-content-11.figment.io/content/QmVimxzPevHybCWaZGFmnzkP429Y5Q9ccCubEvRKujUrAJ/480x480.jpg"
+      },
+      "user": {
+        "id": "ZOd7y",
+        "name": "TrackWolves",
+        "handle": "trackwolves"
+      }
+    },
+    {
+      "id": "M6XJB",
+      "title": "Exarian - [ATM] - Soul Lost in infinity [EXC0001]",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 65,
+      "musical_key": "D minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 451,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/exarian/exarian-atm-soul-lost-in-infinity-exc0001",
+      "play_count": 566,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmYyeiHtXnrSM1QZDGKPtycTcKmx7D9Q65U9vc3bbHsCu5/480x480.jpg"
+      },
+      "user": {
+        "id": "MdZ4Z",
+        "name": "Exarian",
+        "handle": "exarian"
+      }
+    },
+    {
+      "id": "QN8YV",
+      "title": "Red Fever",
+      "genre": "Techno",
+      "mood": null,
+      "bpm": 64.2,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 106,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/worldadmins/red-fever-386853",
+      "play_count": 311,
+      "artwork": {
+        "480x480": "https://val018.open-audio-validator.com/content/QmP4F95gqjNmxjXk8TL7L8wcaUaVDgBeFXX54PPRFyeNor/480x480.jpg"
+      },
+      "user": {
+        "id": "E253w",
+        "name": "World Administration",
+        "handle": "worldadmins"
+      }
+    },
+    {
+      "id": "oGwzX",
+      "title": "submusk",
+      "genre": "Techno",
+      "mood": "Melancholy",
+      "bpm": 66,
+      "musical_key": "G flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 771,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/krgr/submusk-225039",
+      "play_count": 226,
+      "artwork": {
+        "480x480": "https://audius-content-4.figment.io/content/QmSYnwfFEQ16cSdr5npoKD6eYWVgyZ8rp5cdgw33gYtBPw/480x480.jpg"
+      },
+      "user": {
+        "id": "Lwm7j",
+        "name": "krgr",
+        "handle": "krgr"
+      }
+    },
+    {
+      "id": "9ppww",
+      "title": "twinge",
+      "genre": "Techno",
+      "mood": "Easygoing",
+      "bpm": 64.9,
+      "musical_key": "A flat major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 436,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/nanopsicopatico/twinge",
+      "play_count": 222,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/QmU5YjYXrayAnLK2DVLGtwLA7UMfkGhZFUo7nnRNf6TGea/480x480.jpg"
+      },
+      "user": {
+        "id": "R98GX",
+        "name": "KR1ST",
+        "handle": "nanopsicopatico"
+      }
+    },
+    {
+      "id": "xkqvj",
+      "title": "Childsplay - Stretching",
+      "genre": "Techno",
+      "mood": "Empowering",
+      "bpm": 64,
+      "musical_key": "C minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 399,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/richiehawtin/childsplay-stretching-416775",
+      "play_count": 44,
+      "artwork": {
+        "480x480": "https://audius-content-4.figment.io/content/QmQXrKgDJYNCjX9ijCb9o5PCazYQDJuSe17N4ZhCP4qwZu/480x480.jpg"
+      },
+      "user": {
+        "id": "qEjgE",
+        "name": "richiehawtin",
+        "handle": "richiehawtin"
+      }
+    },
+    {
+      "id": "ByqG9",
+      "title": "this is what I feel",
+      "genre": "Techno",
+      "mood": "Energizing",
+      "bpm": 64.9,
+      "musical_key": "C major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 362,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/nanopsicopatico/this-is-what-i-feel",
+      "play_count": 184,
+      "artwork": {
+        "480x480": "https://val019.open-audio-validator.com/content/QmU5YjYXrayAnLK2DVLGtwLA7UMfkGhZFUo7nnRNf6TGea/480x480.jpg"
+      },
+      "user": {
+        "id": "R98GX",
+        "name": "KR1ST",
+        "handle": "nanopsicopatico"
+      }
+    },
+    {
+      "id": "WqA2mB",
+      "title": "137: Nocturnal March",
+      "genre": "Techno",
+      "mood": "Fiery",
+      "bpm": 65.7,
+      "musical_key": "C major",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 2971,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/mthbts/137-nocturnal-march",
+      "play_count": 138,
+      "artwork": {
+        "480x480": "https://audius-discovery-1.altego.net/content/01K1TXW6P7JW4WC3709S18705F/480x480.jpg"
+      },
+      "user": {
+        "id": "64dam",
+        "name": "Mthbts",
+        "handle": "mthbts"
+      }
+    },
+    {
+      "id": "aWW0r",
+      "title": "Richie Hawtin Concept 1 96_05 10_00",
+      "genre": "Techno",
+      "mood": "Sophisticated",
+      "bpm": 62.5,
+      "musical_key": "A flat minor",
+      "is_custom_bpm": false,
+      "is_custom_musical_key": false,
+      "duration": 607,
+      "is_streamable": true,
+      "is_delete": false,
+      "is_stream_gated": false,
+      "is_unlisted": false,
+      "stream_conditions": null,
+      "permalink": "/rhawtin/richie-hawtin-concept-1-96_05-10_00-263293",
+      "play_count": 93,
+      "artwork": {
+        "480x480": "https://v.monophonic.digital/content/Qmaga1ooEt9Zu2bdpg86uyv1AAjo82Mxttt2gemT1qCmGZ/480x480.jpg"
+      },
+      "user": {
+        "id": "XBgXp",
+        "name": "Richie Hawtin",
+        "handle": "rhawtin"
+      }
+    }
+  ]
+}

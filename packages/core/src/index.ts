@@ -5,6 +5,7 @@ export {
   isCamelotKey,
   keyTransitionCost,
   openKeyToCamelot,
+  parseAnyKey,
   parseKeyName,
 } from './camelot';
 export {
@@ -17,6 +18,14 @@ export { buildTargetCurve, DEFAULT_SESSION_SEC, type CurveOptions } from './curv
 export * from './planner/index';
 export { createRng, shuffled, type Rng } from './random';
 export * from './spec/index';
-export { neighborStyles, normalizeStyle, parseStyleList, STYLE_TEMPO_RANGES } from './styles';
+export {
+  correctOctave,
+  neighborStyles,
+  normalizeStyle,
+  parseStyleList,
+  STYLE_TEMPO_RANGES,
+} from './styles';
 export { bandDeviationPct, idealDeviationPct, pickEffectiveBpm, TEMPO_FACTORS } from './tempo';
 export { formatClock } from './time';
+export { PROVIDER_POLICIES, type ProviderPolicy } from './providers';
+export { bpmWindowsFor, MAX_RELAXED_TOLERANCE_PCT, stylesOf, type BpmWindow } from './windows';
