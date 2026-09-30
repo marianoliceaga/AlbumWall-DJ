@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { processIo, type CliIo } from './io';
+import { runAnalyze, type AnalyzeOptions } from './analyze-command';
 import { runBpm, type BpmOptions } from './bpm-command';
 import { runPlan, type PlanOptions } from './plan-command';
 
@@ -8,7 +9,7 @@ const NOT_IMPLEMENTED = 'Aún no implementado: llega en la fase';
 export function buildProgram(io: CliIo = processIo): Command {
   const program = new Command()
     .name('batidj')
-    .description('Planifica y reproduce sesiones en Spotify por estilos, BPM y tramos de tiempo.')
+    .description('Planifica sesiones musicales por estilos, BPM y tramos de tiempo.')
     .configureOutput({ writeOut: (s) => io.out(s), writeErr: (s) => io.err(s) });
 
   program
@@ -49,6 +50,18 @@ export function buildProgram(io: CliIo = processIo): Command {
     .option('--list', 'muestra todas las correcciones')
     .action(async (trackId: string | undefined, bpm: string | undefined, options: BpmOptions) => {
       io.setExitCode(await runBpm(trackId, bpm, options, io));
+    });
+
+  program
+    .command('analyze')
+    .description('Calcula el BPM y la tonalidad escuchando el audio de tus archivos.')
+    .argument('[archivos...]', 'archivos concretos; sin ellos, las pistas de la carpeta de música')
+    .option('--music-dir <carpeta>', 'carpeta de música (o BATIDJ_MUSIC_DIR)')
+    .option('--all', 'analiza también las pistas que ya tienen BPM y tonalidad en las etiquetas')
+    .option('--force', 'vuelve a analizar aunque ya estén analizadas')
+    .option('--json', 'salida en JSON')
+    .action(async (files: string[], options: AnalyzeOptions) => {
+      io.setExitCode(await runAnalyze(files, options, io));
     });
 
   program

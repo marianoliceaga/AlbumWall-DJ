@@ -13,6 +13,13 @@ export { createSources, type SourceFactory } from './factory';
 export { HttpClient, HttpError, type FetchLike, type HttpClientOptions } from './http';
 export { candidateRequestFor, loadCandidates } from './load';
 export {
+  analysisKey,
+  analyzeFile,
+  analyzeLocalFile,
+  storedAnalysis,
+  type AudioAnalyzer,
+} from './local/analysis';
+export {
   AUDIO_EXTENSIONS,
   LocalLibraryProvider,
   mapLocalTrack,

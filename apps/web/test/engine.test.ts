@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MixPlan, PlanEntry, ProviderId } from '@batidj/core';
-import { MixPlayer, type Deck, type PlayerState } from '../src/player/engine';
+import { MixPlayer, type BeatSource, type Deck, type PlayerState } from '../src/player/engine';
 
 class FakeDeck implements Deck {
   url: string | undefined;
@@ -10,6 +10,12 @@ class FakeDeck implements Deck {
   mediaDuration: number | undefined;
   isEnded = false;
   fails = new Set<string>();
+  rateValue = 1;
+  /** Seconds that pass after play() or a seek before the media really moves (decoder latency). */
+  latencySec = 0;
+  private waiting = 0;
+  readonly rates: number[] = [];
+  seeks = 0;
   readonly fades: [string, 'in' | 'out', number][] = [];
   private errorListener: (() => void) | undefined;
 
@@ -22,6 +28,7 @@ class FakeDeck implements Deck {
     if (this.url && this.fails.has(this.url)) throw new Error('cannot play');
     this.pos = atSec;
     this.playing = true;
+    this.waiting = this.latencySec;
   }
   pause() {
     this.playing = false;
@@ -49,12 +56,28 @@ class FakeDeck implements Deck {
     this.fades.push([this.url ?? '', direction, durationSec]);
     this.gain = direction === 'in' ? 1 : 0.0001;
   }
+  setRate(rate: number) {
+    this.rateValue = rate;
+    this.rates.push(rate);
+  }
+  rate() {
+    return this.rateValue;
+  }
+  seek(atSec: number) {
+    this.pos = atSec;
+    this.seeks++;
+    this.waiting = this.latencySec;
+  }
   onError(listener: () => void) {
     this.errorListener = listener;
   }
   advance(sec: number) {
     if (!this.playing) return;
-    this.pos += sec;
+    if (this.waiting > 0) {
+      this.waiting -= sec;
+      return;
+    }
+    this.pos += sec * this.rateValue;
     if (this.mediaDuration !== undefined && this.pos >= this.mediaDuration) {
       this.pos = this.mediaDuration;
       this.isEnded = true;
@@ -106,17 +129,19 @@ function planOf(entries: PlanEntry[], crossfadeSec: number): MixPlan {
   };
 }
 
-async function setup(plan: MixPlan) {
+async function setup(plan: MixPlan, beats?: BeatSource, latencySec = 0) {
   const decks: FakeDeck[] = [];
   const states: PlayerState[] = [];
   const player = new MixPlayer(
     () => {
       const d = new FakeDeck();
+      d.latencySec = latencySec;
       decks.push(d);
       return d;
     },
     { every: () => () => {} },
     (s) => states.push(s),
+    beats,
   );
   player.load(plan);
   /** Lets pending promise callbacks (deck.play resolutions) run. */
@@ -269,5 +294,147 @@ describe('MixPlayer', () => {
     await run(10);
     player.update(planOf([entry(7, 'audius'), entry(1, 'audius')], 0));
     expect(states.at(-1)?.status).toBe('idle');
+  });
+});
+
+/** Grids known in advance: each track's own tempo, with its first beat at `offsetSec`. */
+function knownGrids(bpms: Record<string, { bpm: number; offsetSec: number }>): BeatSource & {
+  prepared: string[];
+} {
+  const prepared: string[] = [];
+  return {
+    prepared,
+    prepare: (item) => void prepared.push(item.entry.track.id),
+    grid: (item) => {
+      const known = bpms[item.entry.track.id];
+      return known
+        ? {
+            bpm: known.bpm,
+            beatSec: known.offsetSec,
+            fromSec: 0,
+            toSec: item.entry.track.durationSec,
+          }
+        : undefined;
+    },
+  };
+}
+
+/** Distance, in seconds, between the beats of two decks playing tracks with the given grids. */
+function beatOffset(
+  out: FakeDeck,
+  outGrid: { bpm: number; offsetSec: number },
+  inc: FakeDeck,
+  inGrid: { bpm: number; offsetSec: number },
+): number {
+  const outPhase = (out.pos - outGrid.offsetSec) / (60 / outGrid.bpm);
+  const inPhase = (inc.pos - inGrid.offsetSec) / (60 / inGrid.bpm);
+  const d = inPhase - outPhase;
+  return Math.abs(d - Math.round(d)) * (60 / outGrid.bpm);
+}
+
+describe('MixPlayer beat matching', () => {
+  const grids = { t0: { bpm: 128, offsetSec: 0.21 }, t1: { bpm: 125, offsetSec: 0.37 } };
+
+  it('prepares the current and the next entry', async () => {
+    const beats = knownGrids(grids);
+    const { player, flush } = await setup(planOf([entry(0, 'local'), entry(1, 'local')], 8), beats);
+    await player.play();
+    await flush();
+    expect(beats.prepared).toEqual(['t0', 't1']);
+  });
+
+  it('starts the incoming track on the beat at the outgoing tempo, then eases back', async () => {
+    const { player, decks, states, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      knownGrids(grids),
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    let worst = 0;
+    let fadeSteps = 0;
+    await run(215, () => {
+      if (a.playing && b.playing) {
+        fadeSteps++;
+        worst = Math.max(worst, beatOffset(a, grids.t0, b, grids.t1));
+      }
+    });
+    expect(fadeSteps).toBeGreaterThan(60);
+    expect(worst).toBeLessThan(0.005);
+    expect(b.rates[0]).toBeCloseTo(128 / 125, 6);
+    expect(states.some((s) => s.beatMatched && s.tempoPct === 2.4)).toBe(true);
+    // After the fade the new track slows back to its own tempo.
+    expect(b.rateValue).toBe(1);
+    expect(states.at(-1)).toMatchObject({ beatMatched: false, tempoPct: 0 });
+  });
+
+  it.each([0.23, 0.45])(
+    'catches up with a slow start (%s s) by jumping while still quiet',
+    async (latency) => {
+      const { player, decks, run, flush } = await setup(
+        planOf([entry(0, 'local'), entry(1, 'local')], 8),
+        knownGrids(grids),
+        latency,
+      );
+      await player.play();
+      await flush();
+      const [a, b] = decks as [FakeDeck, FakeDeck];
+      const offsets: number[] = [];
+      let together = 0;
+      await run(200, () => {
+        if (!a.playing || !b.playing) return;
+        // Judged once the new track is audible: after the quiet first part of the fade.
+        if (++together > 20) offsets.push(beatOffset(a, grids.t0, b, grids.t1));
+      });
+      expect(offsets.length).toBeGreaterThan(40);
+      expect(b.seeks).toBeGreaterThan(0);
+      expect(b.seeks).toBeLessThanOrEqual(3);
+      expect(Math.max(...offsets)).toBeLessThan(0.02);
+    },
+  );
+
+  it('plays half-time tracks against double-time ones', async () => {
+    const dnb = { t0: { bpm: 174, offsetSec: 0.1 }, t1: { bpm: 86, offsetSec: 0.2 } };
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      knownGrids(dnb),
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    let worst = 0;
+    await run(196, () => {
+      if (a.playing && b.playing)
+        worst = Math.max(worst, beatOffset(a, dnb.t0, b, { bpm: 172, offsetSec: 0.2 }));
+    });
+    expect(b.rates[0]).toBeCloseTo(174 / 172, 6);
+    expect(worst).toBeLessThan(0.005);
+  });
+
+  it('leaves the tempo alone when the gap is too big, sync is off or grids are missing', async () => {
+    const far = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      knownGrids({ t0: { bpm: 128, offsetSec: 0 }, t1: { bpm: 110, offsetSec: 0 } }),
+    );
+    await far.player.play();
+    await far.flush();
+    await far.run(200);
+    expect(far.decks.every((d) => d.rates.every((r) => r === 1))).toBe(true);
+
+    const off = await setup(planOf([entry(0, 'local'), entry(1, 'local')], 8), knownGrids(grids));
+    off.player.setBeatSync(false);
+    await off.player.play();
+    await off.flush();
+    await off.run(200);
+    expect(off.decks.every((d) => d.rates.every((r) => r === 1))).toBe(true);
+
+    const missing = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      knownGrids({ t0: grids.t0 }),
+    );
+    await missing.player.play();
+    await missing.flush();
+    await missing.run(200);
+    expect(missing.states.some((s) => s.beatMatched)).toBe(false);
   });
 });

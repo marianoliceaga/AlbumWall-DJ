@@ -651,8 +651,15 @@ button.secondary:hover:not(:disabled),
   .player-bar {
     grid-template-columns: minmax(0, 1fr);
   }
-  .player-meta {
+  .player-meta .meta-text {
     display: none;
+  }
+  .player-bar .player-meta {
+    justify-items: center;
+  }
+  /* The stacked player bar is taller: keep the end of the page clear of it. */
+  .app {
+    padding-bottom: 200px;
   }
 }
 
@@ -713,7 +720,17 @@ button.round {
 }
 
 .player-meta {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
   text-align: right;
+}
+
+.beat-sync {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
 }
 
 /* Phase 4: live changes */
@@ -798,6 +815,11 @@ button.round {
   padding: 0;
   margin: 8px 0 0;
   display: grid;
+  gap: 6px;
+}
+
+.missing-actions {
+  display: flex;
   gap: 6px;
 }
 

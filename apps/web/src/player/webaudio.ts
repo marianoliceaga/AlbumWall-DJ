@@ -83,6 +83,19 @@ class WebAudioDeck implements Deck {
     this.gain.gain.setValueCurveAtTime(values, now, Math.max(0.01, durationSec));
   }
 
+  setRate(rate: number): void {
+    this.audio.preservesPitch = true;
+    this.audio.playbackRate = rate;
+  }
+
+  rate(): number {
+    return this.audio.playbackRate;
+  }
+
+  seek(atSec: number): void {
+    this.audio.currentTime = Math.max(0, atSec);
+  }
+
   onError(listener: () => void): void {
     this.errorListener = listener;
   }

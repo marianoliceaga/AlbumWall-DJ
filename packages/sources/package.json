@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@batidj/analysis": "workspace:*",
     "@batidj/core": "workspace:*",
+    "audio-decode": "^3.12.0",
     "music-metadata": "^11.16.1"
   }
 }

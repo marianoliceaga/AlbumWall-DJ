@@ -6,6 +6,8 @@ interface Props {
   timeline: TimelineItem[];
   totalSec: number;
   crossfadeSec: number;
+  beatSync: boolean;
+  onBeatSync: (on: boolean) => void;
   onPlay: () => void;
   onPause: () => void;
   onSkip: () => void;
@@ -17,6 +19,8 @@ export function PlayerBar({
   timeline,
   totalSec,
   crossfadeSec,
+  beatSync,
+  onBeatSync,
   onPlay,
   onPause,
   onSkip,
@@ -27,6 +31,10 @@ export function PlayerBar({
   const playable = timeline.some((i) => i.entry.track.streamUrl);
   const playing = state.status === 'playing';
   const progress = totalSec > 0 ? Math.min(1, Math.max(0, state.sessionSec / totalSec)) : 0;
+  const tempo =
+    state.tempoPct !== 0
+      ? ` · tempo ${state.tempoPct > 0 ? '+' : '−'}${Math.abs(state.tempoPct).toFixed(1).replace('.', ',')} %`
+      : '';
 
   return (
     <section className="player-bar" aria-label="Reproductor">
@@ -109,12 +117,29 @@ export function PlayerBar({
         </div>
       </div>
       <div className="player-meta muted small">
-        {playable
-          ? crossfadeSec > 0
-            ? `Fundido de ${crossfadeSec} s entre pistas`
-            : 'Pistas una tras otra'
-          : 'Esta sesión no tiene audio (catálogo sintético)'}
-        {state.status === 'ended' && ' · sesión terminada'}
+        <span className="meta-text">
+          {playable
+            ? crossfadeSec > 0
+              ? `Fundido de ${crossfadeSec} s entre pistas`
+              : 'Pistas una tras otra'
+            : 'Esta sesión no tiene audio (catálogo sintético)'}
+          {state.beatMatched && ' · golpes cuadrados'}
+          {tempo}
+          {state.status === 'ended' && ' · sesión terminada'}
+        </span>
+        {playable && crossfadeSec > 0 && (
+          <label
+            className="beat-sync"
+            title="Analiza el audio de las próximas pistas y ajusta el tempo de la que entra para que los golpes coincidan durante el fundido."
+          >
+            <input
+              type="checkbox"
+              checked={beatSync}
+              onChange={(e) => onBeatSync(e.target.checked)}
+            />
+            Cuadrar golpes
+          </label>
+        )}
       </div>
     </section>
   );

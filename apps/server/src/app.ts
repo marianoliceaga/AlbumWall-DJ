@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import { applyOverrides, generateSyntheticCatalog, type CandidateTrack } from '@batidj/core';
 import {
+  analyzeLocalFile,
   createSources,
   defaultOverridesPath,
   HttpError,
@@ -130,6 +131,22 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     const { id } = request.params as { id: string };
     const removed = await (await overrides()).delete(id);
     return reply.code(removed ? 204 : 404).send();
+  });
+
+  /** Tempo and key of a local track from its audio; stored, so the local catalog uses them from now on. */
+  app.post('/api/analyze/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const path = musicDir ? resolveLocalTrack(musicDir, id) : undefined;
+    if (!path || !existsSync(path))
+      return reply.code(404).send({ error: 'Pista local no encontrada.' });
+    const { cache, analyze } = await sources.analysis();
+    try {
+      const result = await analyzeLocalFile(path, cache, analyze);
+      await cache.flush();
+      return { id, ...result };
+    } catch {
+      return reply.code(422).send({ error: 'No se pudo leer el audio de la pista.' });
+    }
   });
 
   app.get('/api/local/stream', async (request, reply) => {

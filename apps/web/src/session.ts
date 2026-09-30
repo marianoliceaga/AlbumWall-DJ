@@ -8,13 +8,22 @@ import {
   sessionCurve,
   stylesOf,
   swapEntry,
+  withAnalysis,
+  type AudioAnalysisSummary,
   type BpmOverrides,
   type CandidateTrack,
   type MixPlan,
   type SessionSpec,
   type TargetCurve,
 } from '@batidj/core';
-import { deleteOverride, fetchCandidates, getOverrides, saveOverride, type Catalog } from './api';
+import {
+  analyzeTrack,
+  deleteOverride,
+  fetchCandidates,
+  getOverrides,
+  saveOverride,
+  type Catalog,
+} from './api';
 
 export interface Session {
   /** Changes on every «Generar sesión»; replans keep it. */
@@ -193,6 +202,39 @@ export function useSession() {
       await withOverrides(rest, keep);
     });
 
+  /** Local tracks without BPM: the server analyzes their audio, then what has not played is replanned. */
+  const analyze = (trackIds: string[], keep: number) =>
+    run('Analizando el audio…', async () => {
+      const results = new Map<string, AudioAnalysisSummary>();
+      let unreadable = 0;
+      for (const [i, id] of trackIds.entries()) {
+        if (trackIds.length > 1) setBusy(`Analizando el audio (${i + 1} de ${trackIds.length})…`);
+        try {
+          results.set(id, await analyzeTrack(id));
+        } catch {
+          unreadable++;
+        }
+      }
+      setSession((s) => {
+        if (!s) return s;
+        const rawPool = s.rawPool.map((t) => {
+          const analysis = results.get(t.id);
+          return analysis ? withAnalysis(t, analysis) : t;
+        });
+        const pool = applyOverrides(rawPool, overrides);
+        const plan = replanAfter(s.spec, pool, refreshTracks(s.plan, pool), keep, {
+          excludeIds: s.vetoed,
+        });
+        return { ...s, rawPool, pool, plan, curve: sessionCurve(s.spec, pool) };
+      });
+      const noBeat = [...results.values()].filter((a) => !a.bpm).length;
+      const problems = [
+        unreadable > 0 ? `${unreadable} no se pudieron leer` : '',
+        noBeat > 0 ? `en ${noBeat} no se encontró un pulso claro (pon el BPM a mano)` : '',
+      ].filter(Boolean);
+      if (problems.length > 0) throw new Error(`Análisis: ${problems.join('; ')}.`);
+    });
+
   /** Continuous sessions: plan another hour when the end of the plan gets close. */
   const extend = () =>
     setSession((s) =>
@@ -217,6 +259,7 @@ export function useSession() {
     clearVetoes,
     setBpm,
     clearBpm,
+    analyze,
     extend,
   };
 }

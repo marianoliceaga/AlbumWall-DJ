@@ -10,17 +10,18 @@ plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gr
 
 ## Estado
 
-**Fase 4 completada:** la sesión se puede cambiar mientras suena (fijar, quitar o cambiar pistas, aplicar cambios
-de BPM o tramos) y el BPM se puede corregir a mano. Queda como opcional la fase 5 (análisis del audio).
+**Fase 5 completada:** BatiDJ escucha el audio para calcular el BPM y la tonalidad de las pistas que no los traen
+en las etiquetas, y cuadra los golpes en cada fundido: la pista que entra ajusta su tempo y su fase a la que sale y
+después vuelve poco a poco a su tempo propio.
 
-| Fase | Contenido                                                               | Estado    |
-| ---- | ----------------------------------------------------------------------- | --------- |
-| 0    | Verificación de APIs, arquitectura, esqueleto                           | ✅        |
-| 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅        |
-| 2    | Fuentes reales: Audius y archivos locales, con caché                    | ✅        |
-| 3    | Web: formulario, gráfica y reproducción con fundidos                    | ✅        |
-| 4    | Replanificación en vivo, overrides de BPM, pulido                       | ✅        |
-| 5    | (Opcional) Análisis local de BPM                                        | Pendiente |
+| Fase | Contenido                                                               | Estado |
+| ---- | ----------------------------------------------------------------------- | ------ |
+| 0    | Verificación de APIs, arquitectura, esqueleto                           | ✅     |
+| 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅     |
+| 2    | Fuentes reales: Audius y archivos locales, con caché                    | ✅     |
+| 3    | Web: formulario, gráfica y reproducción con fundidos                    | ✅     |
+| 4    | Replanificación en vivo, overrides de BPM, pulido                       | ✅     |
+| 5    | Análisis del audio: BPM, tonalidad y fundidos cuadrados al golpe        | ✅     |
 
 ## Web
 
@@ -43,6 +44,14 @@ Mientras suena, sin cortar la pista actual:
 - Pulsa el **BPM** de una pista para corregirlo (y su tonalidad); las pistas sin BPM aparecen en su propio panel.
   Las correcciones se guardan en `~/.config/batidj/overrides.json` y valen también para la CLI.
 - Con duración `inf`, la sesión se amplía sola una hora más cuando quedan 15 minutos.
+
+**Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): BatiDJ analiza en segundo plano el
+principio y el final de las próximas pistas y, en cada fundido, ajusta el tempo de la que entra (hasta ±8 %, sin
+cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos
+están demasiado lejos, hace un fundido normal. Descarga cada pista de Audius una vez más para analizarla.
+
+Las pistas de tu carpeta sin BPM aparecen en «Pistas sin BPM» con un botón **Calcular** (o «Calcular todas»): el
+servidor escucha el audio y la pista entra en el plan.
 
 ## Línea de comandos
 
@@ -87,6 +96,18 @@ pnpm -s batidj bpm --list                       # ver todas
 pnpm -s batidj bpm audius:Ea93r --clear         # borrar
 ```
 
+BPM y tonalidad calculados del audio, para las pistas de tu carpeta que no los tienen en las etiquetas:
+
+```sh
+pnpm -s batidj analyze --music-dir ~/Música         # las que no tienen BPM o tonalidad
+pnpm -s batidj analyze --music-dir ~/Música --all   # todas, y avisa si una etiqueta no coincide
+pnpm -s batidj analyze tema.mp3 otro.flac --json    # archivos concretos
+```
+
+Tarda unos segundos por pista y guarda el resultado en `~/.cache/batidj/analysis.json`; a partir de ahí el catálogo
+local (CLI y web) usa esos valores donde falten en las etiquetas. Las etiquetas y las correcciones manuales mandan
+siempre.
+
 Si no hay pistas suficientes, el plan se relaja por pasos (tolerancia, mitad/doble tempo, estilos vecinos, repetir
 artista antes) y lo avisa. Ejemplo de fichero:
 
@@ -100,7 +121,7 @@ trim: 45s
 
 En tu carpeta de música, BatiDJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
 rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Las pistas sin
-BPM no se planifican hasta que les pongas uno (en la web o con `batidj bpm`).
+BPM no se planifican hasta que lo calcules (`batidj analyze` o «Calcular» en la web) o se lo pongas a mano.
 
 La música de Audius es de sus artistas: BatiDJ muestra el nombre y, con `--json`, el enlace a cada pista.
 
@@ -126,7 +147,8 @@ Estructura:
 
 ```
 packages/core     dominio y planificador (puro, sin E/S)
-packages/sources  fuentes de música: Audius, archivos locales, caché
+packages/analysis análisis del audio: tempo, golpes, patrón rítmico, tonalidad (puro)
+packages/sources  fuentes de música: Audius, archivos locales, análisis, caché
 apps/cli          comando batidj
 apps/server       Fastify: candidatas, audio local y la web compilada
 apps/web          Vite + React: interfaz y reproductor

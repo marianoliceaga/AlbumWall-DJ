@@ -28,6 +28,7 @@ export {
 export { bandDeviationPct, idealDeviationPct, pickEffectiveBpm, TEMPO_FACTORS } from './tempo';
 export { formatClock } from './time';
 export { applyOverrides, type BpmOverride, type BpmOverrides } from './overrides';
+export { MIN_KEY_CONFIDENCE, withAnalysis, type AudioAnalysisSummary } from './analysis';
 export { PROVIDER_POLICIES, type ProviderPolicy } from './providers';
 export {
   crossfadeGains,

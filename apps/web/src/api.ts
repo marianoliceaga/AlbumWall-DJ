@@ -1,4 +1,10 @@
-import type { BpmOverride, BpmOverrides, BpmWindow, CandidateTrack } from '@batidj/core';
+import type {
+  AudioAnalysisSummary,
+  BpmOverride,
+  BpmOverrides,
+  BpmWindow,
+  CandidateTrack,
+} from '@batidj/core';
 
 export type Catalog = 'audius' | 'local' | 'synthetic';
 
@@ -52,6 +58,12 @@ export async function saveOverride(
     body: JSON.stringify({ bpm, ...(key.trim() ? { key } : {}) }),
   });
   return (await json<{ override: BpmOverride }>(res)).override;
+}
+
+/** Has the server listen to a local track (a few seconds): tempo and key, stored for next time. */
+export async function analyzeTrack(trackId: string): Promise<AudioAnalysisSummary> {
+  const res = await fetch(`/api/analyze/${encodeURIComponent(trackId)}`, { method: 'POST' });
+  return (await json<{ analysis: AudioAnalysisSummary }>(res)).analysis;
 }
 
 export async function deleteOverride(trackId: string): Promise<void> {

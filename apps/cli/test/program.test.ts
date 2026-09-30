@@ -8,6 +8,7 @@ import {
   AudiusProvider,
   HttpClient,
   LocalLibraryProvider,
+  MemoryCache,
   OverrideStore,
   type AudiusTrack,
   type FetchLike,
@@ -57,8 +58,26 @@ const localTags = async (path: string): Promise<LocalTrackMetadata> => {
   };
 };
 
-function fakeSources(audiusStatus = 200): SourceFactory {
+/** Pretends to listen to a file: the tempo is written in its name ("…@124.mp3"). */
+const fakeAnalyzer = async (path: string) => {
+  if (path.includes('broken')) throw new Error('cannot decode');
+  const bpm = Number(/@(\d+)/.exec(path)?.[1] ?? 0);
   return {
+    ...(bpm ? { bpm } : {}),
+    key: '8A' as const,
+    bpmConfidence: 0.9,
+    keyConfidence: 0.5,
+    analyzedAt: '2026-09-30T12:00:00.000Z',
+  };
+};
+
+function fakeSources(
+  audiusStatus = 200,
+  readMetadata: (path: string) => Promise<LocalTrackMetadata> = localTags,
+): SourceFactory {
+  const analyses = new MemoryCache();
+  return {
+    analysis: async () => ({ cache: analyses, analyze: fakeAnalyzer }),
     audius: async () =>
       new AudiusProvider({
         http: new HttpClient({
@@ -67,7 +86,7 @@ function fakeSources(audiusStatus = 200): SourceFactory {
           maxRetries: 0,
         }),
       }),
-    local: async (root) => new LocalLibraryProvider(root, { readMetadata: localTags }),
+    local: async (root) => new LocalLibraryProvider(root, { readMetadata, analyses }),
   };
 }
 
@@ -127,9 +146,10 @@ function runSynthetic(args: string[], files: Record<string, string> = {}) {
 }
 
 describe('batidj CLI', () => {
-  it('lists the plan, play and login commands in help', async () => {
+  it('lists the plan, analyze, play and login commands in help', async () => {
     const { stdout } = await run(['--help']);
     expect(stdout).toContain('plan');
+    expect(stdout).toContain('analyze');
     expect(stdout).toContain('play');
     expect(stdout).toContain('login');
   });
@@ -397,5 +417,107 @@ describe('batidj CLI', () => {
       'Corrección borrada: syn:techno:1\n',
     );
     expect((await run(['bpm', '--list'], {}, opts)).stdout).toBe('No hay correcciones de BPM.\n');
+  });
+});
+
+describe('batidj analyze', () => {
+  /** Techno files; those named "tagged…" carry 126 BPM in their tags. */
+  const mixedTags = async (path: string): Promise<LocalTrackMetadata> => ({
+    genres: ['Techno'],
+    durationSec: 360,
+    ...(path.includes('tagged') ? { bpm: 126, key: '5A' } : {}),
+  });
+
+  async function folder(names: string[]): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), 'batidj-cli-analyze-'));
+    for (const name of names) await writeFile(join(root, name), 'x');
+    return root;
+  }
+
+  it('analyzes the tracks without BPM and the catalog uses the result', async () => {
+    const dir = await folder(['a@128.mp3', 'b@64.mp3', 'tagged@126.mp3']);
+    const sources = fakeSources(200, mixedTags);
+    const first = await run(['analyze', '--music-dir', dir], {}, { sources });
+    expect(first.exitCode).toBe(0);
+    expect(first.stderr).toContain('Analizando 1/2: a@128.mp3…');
+    expect(first.stdout).toContain('a@128.mp3');
+    expect(first.stdout).not.toContain('tagged');
+    expect(first.stdout).toMatch(/b@64\.mp3 +— +128 +90 % +8A/);
+    expect(first.stdout).toContain('2 de 2 pistas analizadas.');
+
+    const again = await run(['analyze', '--music-dir', dir], {}, { sources });
+    expect(again.stdout).toContain('ya analizada');
+
+    const plan = await run(
+      [
+        'plan',
+        '--styles',
+        'techno',
+        '--catalog',
+        'local',
+        '--music-dir',
+        dir,
+        '--duration',
+        '20m',
+        '--json',
+      ],
+      {},
+      { sources },
+    );
+    const { entries } = (
+      JSON.parse(plan.stdout) as {
+        plan: { entries: { track: { id: string; bpm: { source: string } } }[] };
+      }
+    ).plan;
+    const analyzed = entries.find((e) => e.track.id === 'local:b@64.mp3');
+    expect(analyzed?.track.bpm.source).toBe('analysis');
+  });
+
+  it('with --all also checks tagged tracks and flags disagreements', async () => {
+    const dir = await folder(['tagged@63.mp3', 'tagged@120.mp3']);
+    const { stdout, exitCode } = await run(
+      ['analyze', '--all', '--music-dir', dir],
+      {},
+      { sources: fakeSources(200, mixedTags) },
+    );
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch(/tagged@120\.mp3 +126 +120 .*¿etiqueta errónea\?/);
+    expect(stdout).toMatch(/tagged@63\.mp3 +126 +126 /);
+  });
+
+  it('analyzes the files it is given, as JSON', async () => {
+    const dir = await folder(['x@140.mp3']);
+    const { stdout, exitCode } = await run(['analyze', join(dir, 'x@140.mp3'), '--json']);
+    expect(exitCode).toBe(0);
+    const rows = JSON.parse(stdout) as {
+      analysis: { bpm: number };
+      bpm: number;
+      cached: boolean;
+    }[];
+    expect(rows).toEqual([expect.objectContaining({ bpm: 140, cached: false })]);
+  });
+
+  it('reports files it cannot read', async () => {
+    const dir = await folder(['broken.mp3']);
+    const { stdout, exitCode } = await run(['analyze', join(dir, 'broken.mp3')]);
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain('no se pudo leer el audio');
+    expect(stdout).toContain('0 de 1 pistas analizadas.');
+  });
+
+  it('needs files or a music folder', async () => {
+    const { stderr, exitCode } = await run(['analyze']);
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('--music-dir');
+  });
+
+  it('says when every track already has tempo and key', async () => {
+    const dir = await folder(['tagged.mp3']);
+    const { stdout } = await run(
+      ['analyze', '--music-dir', dir],
+      {},
+      { sources: fakeSources(200, mixedTags) },
+    );
+    expect(stdout).toContain('usa --all');
   });
 });

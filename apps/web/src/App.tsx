@@ -18,6 +18,9 @@ import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
 import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
 
+/** Remembers the «Cuadrar golpes» choice in this browser. */
+const BEAT_SYNC_KEY = 'batidj.beatSync';
+
 function randomSeed(): number {
   return Math.floor(Math.random() * 0x100000000);
 }
@@ -57,7 +60,22 @@ export function App() {
     (text: string) => setPlayerNotices((list) => [text, ...list].slice(0, 5)),
     [],
   );
-  const player = usePlayer(session?.plan, session?.id ?? 0, addNotice);
+  const [beatSync, setBeatSync] = useState(() => {
+    try {
+      return localStorage.getItem(BEAT_SYNC_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const changeBeatSync = (on: boolean) => {
+    setBeatSync(on);
+    try {
+      localStorage.setItem(BEAT_SYNC_KEY, on ? 'on' : 'off');
+    } catch {
+      // Private mode or blocked storage: the choice just lasts for this visit.
+    }
+  };
+  const player = usePlayer(session?.plan, session?.id ?? 0, addNotice, beatSync);
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
   const started = player.state.status === 'playing' || player.state.status === 'paused';
   /** Last entry that has started; everything up to it stays when replanning. */
@@ -248,7 +266,9 @@ export function App() {
               )}
               <MissingBpm
                 tracks={missing}
+                busy={busy}
                 onSetBpm={(id, bpm, key) => void live.setBpm(id, bpm, key, keep)}
+                onAnalyze={(ids) => void live.analyze(ids, keep)}
               />
               <Notices title="Fuentes" items={session.notes} />
               {hasAudius && (
@@ -271,6 +291,8 @@ export function App() {
           timeline={timeline}
           totalSec={totalSec}
           crossfadeSec={session.plan.crossfadeSec}
+          beatSync={beatSync}
+          onBeatSync={changeBeatSync}
           onPlay={() => player.play()}
           onPause={player.pause}
           onSkip={player.skip}

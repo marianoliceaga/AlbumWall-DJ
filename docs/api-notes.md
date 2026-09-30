@@ -1,6 +1,7 @@
 # Notas de API
 
-Fase 0 verificada el 2026-09-24; Audius y archivos locales añadidos en la fase 2 (2026-09-27). Este documento
+Fase 0 verificada el 2026-09-24; Audius y archivos locales añadidos en la fase 2 (2026-09-27); análisis del audio
+en la fase 5 (2026-09-30). Este documento
 recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para el diseño. Cuando algo contradice
 `PROMPT.md`, se indica y manda lo que dice aquí.
 
@@ -40,9 +41,23 @@ recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para e
   nombres), `genre`, título, artista y duración. Formatos: MP3, FLAC, M4A/AAC, OGG/Opus, WAV y AIFF.
 - Sin título ni artista en las etiquetas se usa el nombre del archivo («Artista - Título»). Las **carpetas cuentan
   como estilos**, porque muchos DJ organizan su música por género.
-- Las pistas sin BPM en las etiquetas se listan pero el planificador las deja fuera (aviso). El análisis de BPM a
-  partir del audio queda para la fase 5.
+- Las pistas sin BPM en las etiquetas se listan pero el planificador las deja fuera (aviso) hasta que se les pone
+  uno a mano o se calcula del audio (`batidj analyze` o «Calcular» en la web; ver abajo).
 - Al ser audio propio, no hay restricciones de plataforma sobre fundidos ni cambios de tempo.
+
+## Análisis del audio (fase 5)
+
+- **Qué se analiza:** el audio completo de los archivos locales (CLI y servidor) y, para cuadrar golpes, los MP3 de
+  Audius y los archivos locales en el navegador. No se usan previews de Deezer (la opción que planteaba el prompt):
+  Deezer está bloqueado en este entorno y el audio completo es mejor.
+- **Decodificación en Node:** `audio-decode` 3.12 (MIT; decodificadores en WASM para MP3, FLAC, Ogg/Opus, WAV, AIFF,
+  M4A/AAC…). Unos 6,6 MB de dependencias, sin binarios nativos. Una pista de 6 min ocupa ~130 MB decodificada, por
+  poco tiempo: se analiza de una en una.
+- **Decodificación en el navegador:** `OfflineAudioContext(1, 1, 22050).decodeAudioData`, que además remuestrea.
+  Para las pistas de Audius hace falta CORS: el MP3 llega con `Access-Control-Allow-Origin: *` (el mismo requisito
+  que ya tenía el paso por Web Audio).
+- **Cambio de tempo:** `HTMLMediaElement.playbackRate` con `preservesPitch = true` (Chrome, Firefox y Safari).
+- **Licencias:** el análisis es código propio; no se usa Essentia (AGPL).
 
 ## Cómo se verificó
 
@@ -191,8 +206,8 @@ limitar la concurrencia.
 - `GET /track/{id}`: incluye `bpm` (0 si es desconocido), `gain`, `isrc`, `duration` (s), `preview` (MP3 de 30 s).
 - `GET /track/isrc:{ISRC}`: búsqueda directa por ISRC.
 - Cuota conocida: unas 50 peticiones cada 5 s por IP.
-- **Pregunta abierta:** revisar los términos de Deezer sobre usar sus datos junto a otro servicio y sobre analizar
-  previews (fase 5).
+- **Pregunta abierta:** revisar los términos de Deezer sobre usar sus datos junto a otro servicio. (Analizar sus
+  previews ya no hace falta: la fase 5 analiza el audio completo de Audius y de los archivos locales.)
 
 ## Correcciones a `PROMPT.md`
 

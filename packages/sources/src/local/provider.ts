@@ -1,7 +1,15 @@
 import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
-import { correctOctave, normalizeStyle, parseAnyKey, type CandidateTrack } from '@batidj/core';
+import {
+  correctOctave,
+  normalizeStyle,
+  parseAnyKey,
+  withAnalysis,
+  type AudioAnalysisSummary,
+  type CandidateTrack,
+} from '@batidj/core';
 import type { Cache } from '../cache';
+import { analysisKey } from './analysis';
 import type {
   CandidateRequest,
   CatalogProvider,
@@ -49,6 +57,8 @@ export async function readTags(path: string): Promise<LocalTrackMetadata> {
 export interface LocalLibraryOptions {
   readMetadata?: MetadataReader;
   cache?: Cache;
+  /** Stored audio analyses (see `batidj analyze`): they fill in BPM and key missing from the tags. */
+  analyses?: Cache;
   now?: () => Date;
 }
 
@@ -151,7 +161,9 @@ export class LocalLibraryProvider implements CatalogProvider {
           meta = await this.readMetadata(path);
           this.options.cache?.set(key, meta);
         }
-        const track = mapLocalTrack(this.root, path, meta, resolvedAt);
+        let track = mapLocalTrack(this.root, path, meta, resolvedAt);
+        const analysis = this.options.analyses?.get<AudioAnalysisSummary>(analysisKey(path, info));
+        if (track && analysis) track = withAnalysis(track, analysis);
         if (track) tracks.push(track);
         else unreadable++;
       } catch {
@@ -161,9 +173,14 @@ export class LocalLibraryProvider implements CatalogProvider {
     await this.options.cache?.flush();
 
     const withoutBpm = tracks.filter((t) => !t.bpm).length;
+    const analyzed = tracks.filter((t) => t.bpm?.source === 'analysis').length;
     const notes = [`Archivos locales: ${tracks.length} pistas en «${this.root}».`];
+    if (analyzed > 0)
+      notes.push(`Archivos locales: ${analyzed} pistas con el BPM calculado del audio.`);
     if (withoutBpm > 0)
-      notes.push(`Archivos locales: ${withoutBpm} pistas sin BPM en las etiquetas.`);
+      notes.push(
+        `Archivos locales: ${withoutBpm} pistas sin BPM en las etiquetas (calcúlalo con «batidj analyze»).`,
+      );
     if (unreadable > 0)
       notes.push(`Archivos locales: ${unreadable} archivos no se han podido leer.`);
     return { tracks, notes };

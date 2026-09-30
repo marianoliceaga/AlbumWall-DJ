@@ -33,9 +33,9 @@ function truncate(text: string, width: number): string {
   return text.length <= width ? text : `${text.slice(0, width - 1)}…`;
 }
 
-type Align = 'left' | 'right';
+export type Align = 'left' | 'right';
 
-function renderTable(headers: string[], rows: string[][], align: Align[]): string {
+export function renderTable(headers: string[], rows: string[][], align: Align[]): string {
   const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? '').length)));
   const line = (cells: string[]) =>
     cells

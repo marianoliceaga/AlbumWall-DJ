@@ -27,6 +27,10 @@ UI, mensajes y README en **español**; código, identificadores y comentarios en
 > locales** del usuario. Spotify queda como fuente opcional. Con Audius y archivos locales se permiten fundidos
 > reales entre pistas; la prohibición de solapar solo se aplica a Spotify. Ver `docs/api-notes.md` y
 > `docs/architecture.md`, que mandan sobre este prompt donde difieran.
+>
+> **Actualización de la fase 5.** El análisis se hace sobre el audio completo de los archivos locales y de Audius
+> (no sobre previews de Deezer), con código propio en TypeScript (sin Essentia, que es AGPL). Además de BPM y
+> tonalidad para las pistas que no los traen, calcula rejillas de golpes para que los fundidos caigan en el golpe.
 
 ## Restricciones reales de la plataforma (léelas antes de diseñar)
 

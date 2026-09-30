@@ -124,7 +124,7 @@ describe('LocalLibraryProvider', () => {
     expect(nobpm?.bpm).toBeUndefined();
     expect(result.notes).toEqual([
       `Archivos locales: 3 pistas en «${root}».`,
-      'Archivos locales: 1 pistas sin BPM en las etiquetas.',
+      'Archivos locales: 1 pistas sin BPM en las etiquetas (calcúlalo con «batidj analyze»).',
       'Archivos locales: 1 archivos no se han podido leer.',
     ]);
   });

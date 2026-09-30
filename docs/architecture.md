@@ -35,16 +35,17 @@ flowchart LR
 
 Monorepo pnpm. Los paquetes internos exportan código TypeScript fuente (sin paso de build, D2).
 
-| Paquete            | Responsabilidad                                                                                                                                                                                                               | E/S                              | Fase               |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------ |
-| `packages/core`    | Tipos de dominio, parser y validación de la especificación, curva objetivo, BPM efectivo (mitad/doble), Camelot, planificador, relajaciones, replanificación, catálogo sintético, lógica pura del orquestador de reproducción | **Ninguna** (puro, determinista) | 0–1, 3–4           |
-| `packages/sources` | Cliente tipado de la Web API de Spotify, proveedores de BPM (GetSongBPM, Deezer), emparejamiento de pistas, obtención de candidatos, interfaz `Cache` e implementación SQLite, rate limiting                                  | Red y disco                      | 2                  |
-| `apps/server`      | Fastify: OAuth PKCE (el refresh token nunca sale del servidor), entrega de access tokens al SDK, API de candidatos y BPM, overrides manuales, borrado de caché; en producción sirve la web compilada                          | HTTP                             | 0 (esqueleto), 2–4 |
-| `apps/web`         | Vite + React: formulario y editor de segmentos, gráfica, lista del plan, reproductor (SDK), avisos. Ejecuta el planificador en el navegador para replanificar en < 1 s                                                        | Navegador                        | 0 (esqueleto), 3–4 |
-| `apps/cli`         | `batidj plan` (tabla o `--json`), `batidj play` (dispositivo Connect), `batidj login`                                                                                                                                         | Terminal                         | 0 (esqueleto), 1–3 |
+| Paquete             | Responsabilidad                                                                                                                                                                                                               | E/S                                                                | Fase               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------ |
+| `packages/core`     | Tipos de dominio, parser y validación de la especificación, curva objetivo, BPM efectivo (mitad/doble), Camelot, planificador, relajaciones, replanificación, catálogo sintético, lógica pura del orquestador de reproducción | **Ninguna** (puro, determinista)                                   | 0–1, 3–4           |
+| `packages/analysis` | Análisis del audio (fase 5): FFT, envolvente de ataques por bandas, tempo, rejilla de golpes, patrón rítmico y tonalidad                                                                                                      | **Ninguna** (puro; corre en Node, en un Web Worker y en los tests) | 5                  |
+| `packages/sources`  | Audius, archivos locales (etiquetas y análisis del audio decodificado con `audio-decode`), caché JSON, correcciones de BPM                                                                                                    | Red y disco                                                        | 2, 4–5             |
+| `apps/server`       | Fastify: OAuth PKCE (el refresh token nunca sale del servidor), entrega de access tokens al SDK, API de candidatos y BPM, overrides manuales, borrado de caché; en producción sirve la web compilada                          | HTTP                                                               | 0 (esqueleto), 2–4 |
+| `apps/web`          | Vite + React: formulario y editor de segmentos, gráfica, lista del plan, reproductor (SDK), avisos. Ejecuta el planificador en el navegador para replanificar en < 1 s                                                        | Navegador                                                          | 0 (esqueleto), 3–4 |
+| `apps/cli`          | `batidj plan` (tabla o `--json`), `batidj play` (dispositivo Connect), `batidj login`                                                                                                                                         | Terminal                                                           | 0 (esqueleto), 1–3 |
 
-Regla de dependencias: `core` no depende de nada del repo; `sources` depende de `core`; las apps dependen de
-`core` y `sources`. Ninguna app importa de otra.
+Regla de dependencias: `core` no depende de nada del repo; `analysis` depende de `core`; `sources` depende de
+`core` y `analysis`; las apps dependen de `core`, `sources` (Node) o `analysis` (web). Ninguna app importa de otra.
 
 ## Modelo de dominio (`packages/core`)
 
@@ -236,20 +237,24 @@ secuenciales solo con Spotify.
 ### Caché
 
 Fichero JSON por fuente en `$XDG_CACHE_HOME/batidj` (o `~/.cache/batidj`), detrás de la interfaz `Cache`:
-`audius.json` (páginas de búsqueda, 6 h) y `local-tags.json` (etiquetas por ruta + tamaño + fecha de
-modificación). `--no-cache` la desactiva. Se sustituirá por SQLite si crece (D9).
+`audius.json` (páginas de búsqueda, 6 h), `local-tags.json` (etiquetas por ruta + tamaño + fecha de
+modificación) y `analysis.json` (BPM y tonalidad calculados del audio, con la misma clave). `--no-cache` desactiva
+las dos primeras; los análisis se usan siempre, porque rehacerlos cuesta segundos por pista. Se sustituirá por
+SQLite si crece (D9).
 
 ## Servidor (`apps/server`, fase 3)
 
 Fastify en `127.0.0.1:8787`. En desarrollo, Vite (`127.0.0.1:5173`) le reenvía `/api`; con `pnpm start` sirve
 también la web compilada (`apps/web/dist`).
 
-| Ruta                         | Qué hace                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `GET /health`                | Comprobación de vida                                                                              |
-| `GET /api/config`            | Catálogos disponibles (`local` solo si hay `BATIDJ_MUSIC_DIR`)                                    |
-| `POST /api/candidates`       | `{ catalogs, request }` → `{ tracks, notes }`; cuerpo validado con zod; 502 si Audius no responde |
-| `GET /api/local/stream?id=…` | Audio de un archivo local con soporte de rangos (`206`, `416`)                                    |
+| Ruta                                  | Qué hace                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                         | Comprobación de vida                                                                                                |
+| `GET /api/config`                     | Catálogos disponibles (`local` solo si hay `BATIDJ_MUSIC_DIR`)                                                      |
+| `POST /api/candidates`                | `{ catalogs, request }` → `{ tracks, notes }`; cuerpo validado con zod; 502 si Audius no responde                   |
+| `GET /api/local/stream?id=…`          | Audio de un archivo local con soporte de rangos (`206`, `416`)                                                      |
+| `GET/PUT/DELETE /api/overrides[/:id]` | Correcciones manuales de BPM (fase 4)                                                                               |
+| `POST /api/analyze/:id`               | Calcula el BPM y la tonalidad de una pista local escuchando su audio y los guarda (fase 5); 422 si no se puede leer |
 
 - **Seguridad:** solo responde a peticiones cuyo `Host` es `127.0.0.1`, `localhost` o `[::1]` (defensa contra DNS
   rebinding). El streaming local solo sirve archivos de audio **dentro** de la carpeta de música: se resuelve la
@@ -321,6 +326,33 @@ la web (`GET/PUT/DELETE /api/overrides`) y la CLI (`batidj bpm`). La web pide la
 (`applyOverrides: false`) y aplica las correcciones ella misma, para poder deshacerlas sin volver a buscar. Las
 pistas sin BPM aparecen en un panel donde se les puede poner uno.
 
+### Cuadrar golpes (fase 5)
+
+Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), cada fundido cae en el golpe:
+
+1. **Rejillas.** `AnalyzingBeatSource` (`player/analyzer.ts`) prepara la pista que suena y la siguiente: descarga el
+   audio, lo decodifica con `decodeAudioData` a 22 050 Hz y analiza en un Web Worker los 30 s del principio
+   (`cueInSec`) y los del final (antes de `cueOutSec`), donde ocurren las transiciones. `gridFrom` descarta
+   resultados poco claros (fiabilidad < 0,2) o que contradicen el BPM del catálogo en más de un 4 % (tras
+   mitad/doble). Si algo falla, esa transición es un fundido normal.
+2. **Tempo.** `matchBeats` calcula la velocidad de la entrante para igualar el tempo de la saliente (con su
+   velocidad actual), admitiendo mitad y doble tempo, hasta ±8 %. El plato usa `playbackRate` con
+   `preservesPitch`, así que la tonalidad no cambia.
+3. **Fase.** Arranca la entrante en el primer golpe tras su `cueInSec` que coincide con la fase de la saliente. Si
+   las dos rejillas tienen patrón rítmico, `alignPatterns` decide si la entrante estaba medio golpe desplazada
+   (bombo con bombo, charles con charles).
+4. **Enganche.** Cada 100 ms se mide el desfase con las posiciones de los dos platos. Mientras la entrante aún
+   suena baja (el primer 20 % del fundido) se corrige saltando, apuntando por delante lo que tardó el salto anterior
+   en sonar; después, solo con pequeños empujones de velocidad (±1 %, con una banda muerta de 4 ms para no
+   perseguir el temblor del reloj).
+5. **Vuelta.** Al terminar el fundido, la pista nueva vuelve poco a poco (0,25 % por segundo) a su tempo propio, que
+   es el que ha planificado el planificador.
+
+La barra muestra «golpes cuadrados» y el ajuste de tempo en curso. Medido en Chromium con bucles de batería de
+tempo conocido (125 → 127 BPM): tras el primer segundo y medio, los golpes coinciden con un error máximo de 8 ms
+(media 3 ms). Tests del motor con platos simulados que tardan en arrancar (0,23 s y 0,45 s), mitad/doble tempo, y
+casos sin cuadrar (diferencia excesiva, sin rejilla o desactivado).
+
 ### Exportación
 
 JSON (especificación + plan) y M3U extendido con la URL de audio de cada pista (Audius o el servidor local).
@@ -339,6 +371,11 @@ Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
 - `batidj login`: PKCE con redirect loopback propia (`http://127.0.0.1:8888/callback`, se registra como segunda
   redirect URI en el dashboard); tokens en `~/.config/batidj/tokens.json` con permisos 0600.
 - `batidj play`: envía el plan a un dispositivo Connect (modo «Cola Spotify»).
+- `batidj bpm`: correcciones manuales (fase 4).
+- `batidj analyze [archivos…]` (fase 5): calcula BPM y tonalidad del audio. Sin archivos, analiza las pistas de la
+  carpeta de música que no tienen BPM o tonalidad en las etiquetas (`--all`: todas; `--force`: repite). Los
+  resultados se guardan en `analysis.json` y el catálogo local los usa donde falten; la tabla señala las pistas cuya
+  etiqueta no coincide («¿etiqueta errónea?», «otra octava»).
 - La CLI usa `core` y `sources` en el mismo proceso; no necesita el servidor arrancado.
 
 ## Calidad
@@ -349,34 +386,70 @@ Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
   etiquetas ID3 generado en el propio test (nunca red real en tests).
 - Reproductor: tests del motor con platos y reloj simulados (fundidos, no solape con Spotify, saltos, pausa,
   errores, MP3 más cortos de lo anunciado, recortes).
-- Servidor: tests con `inject` (rangos, rutas maliciosas, Host ajeno, web estática).
+- Servidor: tests con `inject` (rangos, rutas maliciosas, Host ajeno, web estática, análisis).
+- `analysis`: tests con señales sintéticas (bombos a 95, 124, 128 y 140 BPM con primer golpe conocido, drum and
+  bass, charles a contratiempo, acordes de La menor y Do mayor, silencio); `sources` decodifica un WAV generado en
+  el test. Validación aparte con tres pistas reales de Audius (ver «Análisis del audio»).
 - Comprobación manual con Chromium headless (Playwright): interfaz, errores, modo oscuro, móvil y reproducción real
   de archivos locales con fundidos. En el entorno cloud, Chromium no confía en la interceptación TLS del proxy, así
   que la reproducción de Audius en el navegador se verificó solo a nivel de cabeceras (CORS) con curl.
 
+## Análisis del audio (fase 5)
+
+`packages/analysis` es TypeScript puro, sin dependencias nativas ni AGPL (D20): el mismo código corre en la CLI, en
+el servidor, en un Web Worker del navegador y en los tests.
+
+1. **Señal.** Mezcla a mono y remuestreo a 22 050 Hz (ritmo) y 11 025 Hz (tonalidad). Por defecto se analizan los
+   90 s centrales (intros y finales suelen ser pobres); el reproductor analiza ventanas concretas.
+2. **Ataques.** STFT (ventana de Hann de 1024, salto de 256): flujo espectral de la magnitud logarítmica, total y en
+   tres bandas (graves < 180 Hz, medios hasta 2 kHz, agudos), menos su media móvil de 1 s.
+3. **Tempo.** Autocorrelación del flujo con un término armónico y una preferencia logarítmica alrededor de 120 BPM
+   (o del BPM del catálogo), interpolación parabólica y refinado con un peine en dos pasadas (0,05 y 0,01 BPM).
+4. **Rejilla.** La fase del peine da un golpe (`beatSec`) cerca del centro de la ventana: la rejilla es exacta
+   cerca de ahí y se degrada lejos, por eso el reproductor analiza cada extremo.
+5. **Patrón rítmico.** Fuerza media de ataques por banda en cada semicorchea del golpe (3 × 16 valores). Con él,
+   `alignPatterns` decide si una rejilla está medio golpe desplazada respecto a otra.
+6. **Tonalidad.** Croma de 65 Hz a 2,1 kHz (ventana de 8192) correlado con los perfiles de Krumhansl–Kessler → Camelot,
+   con una fiabilidad = margen sobre la segunda opción. Por debajo de 0,15 no se usa.
+
+**Validación con tres pistas reales de Audius:** tempo 130,01 / 130 / 128 (Audius dice 129,9 / 130 / 128,4);
+tonalidad 2B y 7A correctas, la tercera falló (7B frente a 3A) con fiabilidad 0,06, es decir, marcada como dudosa.
+Entre 1 y 3 s por pista en Node, decodificación incluida. **Medio golpe:** con ventanas de 30 s en seis puntos de cada
+pista, el golpe detectado caía a veces en el contratiempo (bajos y charles también atacan cada medio golpe); tras
+alinear patrones, las 18 ventanas coincidieron con la de referencia con un error máximo de 11 ms.
+
+**Uso:** `withAnalysis` (en `core`) rellena solo lo que falta en las etiquetas: BPM (con corrección de octava por
+estilo; confianza 0,5–0,8 según la fiabilidad, fuente `analysis`) y tonalidad. Las etiquetas y las correcciones
+manuales mandan siempre.
+
 ## Decisiones
 
-| #   | Decisión                                                                                                                 | Motivo                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                          |
-| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                           |
-| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                          |
-| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                       |
-| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                             |
-| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo  |
-| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                         |
-| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                             |
-| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22 |
-| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                          |
-| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                 |
-| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                |
-| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                    |
-| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                 |
-| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan              |
-| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores             |
-| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                   |
-| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo             |
-| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                             |
+| #   | Decisión                                                                                                                 | Motivo                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                             |
+| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                              |
+| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                             |
+| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                          |
+| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                |
+| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo     |
+| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                            |
+| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                |
+| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22    |
+| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                             |
+| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                    |
+| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                   |
+| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                       |
+| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                    |
+| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                 |
+| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                |
+| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                      |
+| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                |
+| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                |
+| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                  |
+| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                      |
+| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                          |
+| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                          |
+| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista) |
 
 ## Riesgos y preguntas abiertas
 
@@ -384,6 +457,10 @@ Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
   candidatas). Mitigación: archivos locales, relajaciones y, más adelante, otras fuentes.
 - **Calidad del BPM y del género en Audius:** análisis automático y géneros elegidos por el artista; hay errores de
   octava y géneros laxos. Mitigación: corrección de octava, confianza y overrides manuales (fase 4).
+- **Análisis del audio:** fiable en música con pulso claro (electrónica); en pistas sin percusión, con cambios de
+  tempo o intros largas sin golpes puede fallar (se marca con fiabilidad baja y, en el reproductor, se renuncia a
+  cuadrar). Cuadrar golpes descarga cada pista de Audius dos veces (análisis y reproducción), y el análisis en el
+  servidor ocupa su hilo 1–3 s por pista (la reproducción aguanta con lo que el navegador ya tiene en búfer).
 - **Parámetros de `/tempo/`** de GetSongBPM y **términos de Deezer**: sin verificar (ver `docs/api-notes.md`).
 - **Calidad del filtro `genre:`** en la búsqueda de Spotify: se medirá en la fase 2; si es pobre, se añaden
   consultas de texto libre y la biblioteca del usuario.

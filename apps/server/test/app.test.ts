@@ -7,6 +7,7 @@ import {
   AudiusProvider,
   HttpClient,
   LocalLibraryProvider,
+  MemoryCache,
   type AudiusTrack,
   type FetchLike,
   type SourceFactory,
@@ -30,6 +31,7 @@ const TECHNO = (
 const noOverrides = join(tmpdir(), 'batidj-test-no-overrides', 'overrides.json');
 
 function fakeSources(status = 200): SourceFactory {
+  const analyses = new MemoryCache();
   const fetch: FetchLike = async (url) => {
     const first = new URL(url).searchParams.get('offset') === '0';
     return {
@@ -44,8 +46,26 @@ function fakeSources(status = 200): SourceFactory {
       new AudiusProvider({ http: new HttpClient({ fetch, sleep: async () => {}, maxRetries: 0 }) }),
     local: async (root) =>
       new LocalLibraryProvider(root, {
-        readMetadata: async () => ({ genres: ['Techno'], bpm: 128, durationSec: 300 }),
+        analyses,
+        readMetadata: async (path) => ({
+          genres: ['Techno'],
+          durationSec: 300,
+          ...(path.endsWith('nobpm.mp3') ? {} : { bpm: 128 }),
+        }),
       }),
+    analysis: async () => ({
+      cache: analyses,
+      analyze: async (path) => {
+        if (path.includes('broken')) throw new Error('cannot decode');
+        return {
+          bpm: 131,
+          key: '4A',
+          bpmConfidence: 0.8,
+          keyConfidence: 0.3,
+          analyzedAt: '2026-09-30T12:00:00.000Z',
+        };
+      },
+    }),
   };
 }
 
@@ -245,6 +265,45 @@ describe('BPM overrides', () => {
 });
 
 describe('parseRange', () => {
+  it('analyzes local tracks and the catalog uses the result', async () => {
+    const dir = await musicDir();
+    await writeFile(join(dir, 'nobpm.mp3'), 'x');
+    await writeFile(join(dir, 'broken.mp3'), 'x');
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources(), musicDir: dir });
+    const analyze = (id: string) =>
+      app.inject({ method: 'POST', url: `/api/analyze/${encodeURIComponent(id)}` });
+
+    const first = await analyze('local:nobpm.mp3');
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toMatchObject({
+      id: 'local:nobpm.mp3',
+      cached: false,
+      analysis: { bpm: 131, key: '4A' },
+    });
+    expect((await analyze('local:nobpm.mp3')).json()).toMatchObject({ cached: true });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['local'], request },
+    });
+    const tracks = (
+      res.json() as { tracks: { id: string; bpm?: { bpm: number; source: string } }[] }
+    ).tracks;
+    expect(tracks.find((t) => t.id === 'local:nobpm.mp3')?.bpm).toMatchObject({
+      bpm: 131,
+      source: 'analysis',
+    });
+
+    expect((await analyze('local:broken.mp3')).statusCode).toBe(422);
+    expect((await analyze('local:missing.mp3')).statusCode).toBe(404);
+    expect((await analyze('local:../notes.txt')).statusCode).toBe(404);
+    const noDir = buildServer({ overridesPath: noOverrides, sources: fakeSources() });
+    expect(
+      (await noDir.inject({ method: 'POST', url: '/api/analyze/local%3Aa.mp3' })).statusCode,
+    ).toBe(404);
+  });
+
   it('handles open, closed, suffix and invalid ranges', () => {
     expect(parseRange(undefined, 10)).toBeUndefined();
     expect(parseRange('bytes=0-', 10)).toEqual({ start: 0, end: 9 });
