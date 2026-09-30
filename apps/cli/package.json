@@ -1,0 +1,15 @@
+{
+  "name": "@batidj/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@batidj/core": "workspace:*",
+    "@batidj/sources": "workspace:*",
+    "commander": "^15.0.0"
+  }
+}

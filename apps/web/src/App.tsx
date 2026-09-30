@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  parseSessionInput,
+  playbackTimeline,
+  toM3U,
+  validateSpec,
+  type SessionSpec,
+  type SpecError,
+} from '@batidj/core';
+import { getConfig, type Catalog } from './api';
+import { MissingBpm } from './components/MissingBpm';
+import { Notices } from './components/Notices';
+import { PlanChart } from './components/PlanChart';
+import { PlanList } from './components/PlanList';
+import { PlayerBar } from './components/PlayerBar';
+import { SessionForm } from './components/SessionForm';
+import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
+import { usePlayer } from './player/usePlayer';
+import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
+
+/** Remembers the «Cuadrar golpes» choice in this browser. */
+const BEAT_SYNC_KEY = 'batidj.beatSync';
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * 0x100000000);
+}
+
+function download(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function App() {
+  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [catalogs, setCatalogs] = useState<Catalog[]>(['audius', 'synthetic']);
+  const [serverDown, setServerDown] = useState(false);
+  const [errors, setErrors] = useState<SpecError[]>([]);
+  const [playerNotices, setPlayerNotices] = useState<string[]>([]);
+  const live = useSession();
+  const { session } = live;
+
+  useEffect(() => {
+    getConfig()
+      .then((config) => {
+        setCatalogs(config.catalogs);
+        if (config.musicDir) setForm((f) => ({ ...f, catalogs: ['audius', 'local'] }));
+      })
+      .catch(() => {
+        setServerDown(true);
+        setCatalogs(['synthetic']);
+        setForm((f) => ({ ...f, catalogs: ['synthetic'] }));
+      });
+  }, []);
+
+  const addNotice = useCallback(
+    (text: string) => setPlayerNotices((list) => [text, ...list].slice(0, 5)),
+    [],
+  );
+  const [beatSync, setBeatSync] = useState(() => {
+    try {
+      return localStorage.getItem(BEAT_SYNC_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const changeBeatSync = (on: boolean) => {
+    setBeatSync(on);
+    try {
+      localStorage.setItem(BEAT_SYNC_KEY, on ? 'on' : 'off');
+    } catch {
+      // Private mode or blocked storage: the choice just lasts for this visit.
+    }
+  };
+  const player = usePlayer(session?.plan, session?.id ?? 0, addNotice, beatSync);
+  const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
+  const started = player.state.status === 'playing' || player.state.status === 'paused';
+  /** Last entry that has started; everything up to it stays when replanning. */
+  const keep = started ? player.state.index : -1;
+
+  /** The form as a validated spec, or undefined after showing its errors. */
+  const specFromForm = (seed: number): SessionSpec | undefined => {
+    const { input, errors: formErrors } = toSessionInput(form);
+    const parsed = parseSessionInput(input, { seed });
+    const all = [...formErrors, ...(parsed.ok ? validateSpec(parsed.value).errors : parsed.errors)];
+    setErrors(all);
+    return parsed.ok && all.length === 0 ? parsed.value : undefined;
+  };
+
+  const generate = () => {
+    const spec = specFromForm(randomSeed());
+    if (!spec) return;
+    setPlayerNotices([]);
+    void live.generate(spec, form.catalogs);
+  };
+
+  const apply = () => {
+    if (!session) return;
+    const spec = specFromForm(session.spec.seed);
+    if (spec) void live.apply(spec, form.catalogs, keep);
+  };
+
+  // Continuous sessions grow while they play.
+  const { plan } = session ?? {};
+  const nearEnd =
+    plan?.infinite && started && player.state.sessionSec > plan.durationSec - EXTEND_WHEN_LEFT_SEC;
+  useEffect(() => {
+    if (nearEnd) live.extend();
+    // live.extend is recreated on each render; the trigger is reaching the end of the horizon.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearEnd]);
+
+  const totalSec = timeline.length > 0 ? (timeline[timeline.length - 1]?.endSec ?? 0) : 0;
+  const hasAudius = timeline.some((i) => i.entry.track.provider === 'audius');
+  const active = player.state.status === 'idle' ? undefined : player.state.index;
+  const pinnedCount = session?.plan.entries.filter((e) => e.pinned).length ?? 0;
+  const missing = useMemo(() => session?.pool.filter((t) => !t.bpm) ?? [], [session]);
+  const busy = live.busy !== undefined;
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <h1>BatiDJ</h1>
+        <p className="muted">Sesiones automáticas por estilos, BPM y tramos de tiempo.</p>
+      </header>
+
+      {serverDown && (
+        <Notices
+          tone="warning"
+          title="Sin servidor"
+          items={[
+            'No hay conexión con el servidor de BatiDJ: solo está disponible el catálogo sintético. Arráncalo con «pnpm start» o «pnpm dev».',
+          ]}
+        />
+      )}
+
+      <main className="layout">
+        <SessionForm
+          form={form}
+          onChange={setForm}
+          onSubmit={generate}
+          errors={errors}
+          availableCatalogs={catalogs}
+          busy={busy}
+          {...(session
+            ? {
+                onApply: apply,
+                applyLabel: started ? 'Aplicar cambios desde la pista actual' : 'Aplicar cambios',
+              }
+            : {})}
+        />
+
+        <div className="results">
+          {live.busy && (
+            <p className="status-line" role="status">
+              {live.busy}
+            </p>
+          )}
+          {live.failure && (
+            <Notices tone="warning" title="No se pudo completar" items={[live.failure]} />
+          )}
+          {!session && !live.failure && (
+            <div className="card empty">
+              <h2>Tu sesión aparecerá aquí</h2>
+              <p className="muted">
+                Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión». BatiDJ
+                buscará pistas, las ordenará para que el BPM siga la curva y las reproducirá con
+                fundidos.
+              </p>
+            </div>
+          )}
+          {session && (
+            <>
+              <div className="card">
+                <div className="session-head">
+                  <h2>
+                    {timeline.length} pistas
+                    {pinnedCount > 0 && ` · ${pinnedCount} fijadas`}
+                    {session.vetoed.length > 0 && ` · ${session.vetoed.length} quitadas`}
+                    <span className="muted small"> · semilla {session.plan.seed}</span>
+                  </h2>
+                  <div className="actions">
+                    {session.vetoed.length > 0 && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => void live.clearVetoes(keep)}
+                        disabled={busy}
+                      >
+                        Recuperar quitadas
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() =>
+                        download(
+                          `batidj-${session.plan.seed}.json`,
+                          'application/json',
+                          JSON.stringify({ spec: session.spec, plan: session.plan }, null, 2),
+                        )
+                      }
+                    >
+                      Descargar JSON
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={!timeline.some((i) => i.entry.track.streamUrl)}
+                      onClick={() =>
+                        download(
+                          `batidj-${session.plan.seed}.m3u`,
+                          'audio/x-mpegurl',
+                          toM3U(session.plan, (e) =>
+                            e.track.streamUrl
+                              ? new URL(e.track.streamUrl, window.location.origin).href
+                              : e.track.uri,
+                          ),
+                        )
+                      }
+                    >
+                      Descargar M3U
+                    </button>
+                  </div>
+                </div>
+                {timeline.length === 0 ? (
+                  <p className="muted">
+                    No se ha encontrado ninguna pista que encaje. Prueba con otros estilos, un rango
+                    de BPM más amplio u otra fuente.
+                  </p>
+                ) : (
+                  <PlanChart
+                    plan={session.plan}
+                    timeline={timeline}
+                    curve={session.curve}
+                    {...(session.spec.segments ? { segments: session.spec.segments } : {})}
+                    {...(active !== undefined
+                      ? { playheadSec: player.state.sessionSec, activeIndex: active }
+                      : {})}
+                    onSelect={(index) => player.play(index)}
+                  />
+                )}
+              </div>
+              <Notices
+                tone="warning"
+                title="Avisos"
+                items={[...playerNotices, ...session.plan.warnings.map((w) => w.message)]}
+              />
+              {timeline.length > 0 && (
+                <PlanList
+                  timeline={timeline}
+                  {...(active !== undefined ? { activeIndex: active } : {})}
+                  keep={keep}
+                  playing={player.state.status === 'playing'}
+                  busy={busy}
+                  onPlay={(index) => player.play(index)}
+                  onTogglePin={live.togglePin}
+                  onSwap={(index) => void live.swap(index, keep)}
+                  onVeto={(index) => void live.veto(index, keep)}
+                  onSetBpm={(id, bpm, key) => void live.setBpm(id, bpm, key, keep)}
+                  onClearBpm={(id) => void live.clearBpm(id, keep)}
+                />
+              )}
+              <MissingBpm
+                tracks={missing}
+                busy={busy}
+                onSetBpm={(id, bpm, key) => void live.setBpm(id, bpm, key, keep)}
+                onAnalyze={(ids) => void live.analyze(ids, keep)}
+              />
+              <Notices title="Fuentes" items={session.notes} />
+              {hasAudius && (
+                <p className="attribution muted small">
+                  Música de artistas de{' '}
+                  <a href="https://audius.co" target="_blank" rel="noreferrer">
+                    Audius
+                  </a>
+                  ; cada título enlaza a su página.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+
+      {session && timeline.length > 0 && (
+        <PlayerBar
+          state={player.state}
+          timeline={timeline}
+          totalSec={totalSec}
+          crossfadeSec={session.plan.crossfadeSec}
+          beatSync={beatSync}
+          onBeatSync={changeBeatSync}
+          onPlay={() => player.play()}
+          onPause={player.pause}
+          onSkip={player.skip}
+          onStop={player.stop}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,146 @@
+import { formatClock, type TimelineItem } from '@batidj/core';
+import type { PlayerState } from '../player/engine';
+
+interface Props {
+  state: PlayerState;
+  timeline: TimelineItem[];
+  totalSec: number;
+  crossfadeSec: number;
+  beatSync: boolean;
+  onBeatSync: (on: boolean) => void;
+  onPlay: () => void;
+  onPause: () => void;
+  onSkip: () => void;
+  onStop: () => void;
+}
+
+export function PlayerBar({
+  state,
+  timeline,
+  totalSec,
+  crossfadeSec,
+  beatSync,
+  onBeatSync,
+  onPlay,
+  onPause,
+  onSkip,
+  onStop,
+}: Props) {
+  const item = timeline[state.index];
+  const track = item?.entry.track;
+  const playable = timeline.some((i) => i.entry.track.streamUrl);
+  const playing = state.status === 'playing';
+  const progress = totalSec > 0 ? Math.min(1, Math.max(0, state.sessionSec / totalSec)) : 0;
+  const tempo =
+    state.tempoPct !== 0
+      ? ` · tempo ${state.tempoPct > 0 ? '+' : '−'}${Math.abs(state.tempoPct).toFixed(1).replace('.', ',')} %`
+      : '';
+
+  return (
+    <section className="player-bar" aria-label="Reproductor">
+      <div className="now-playing">
+        {track?.imageUrl ? (
+          <img src={track.imageUrl} alt="" width={48} height={48} />
+        ) : (
+          <span className="cover-placeholder large" aria-hidden="true" />
+        )}
+        <div className="now-text">
+          <div className="track-title">
+            {track ? (
+              track.externalUrl ? (
+                <a href={track.externalUrl} target="_blank" rel="noreferrer">
+                  {track.title}
+                </a>
+              ) : (
+                track.title
+              )
+            ) : (
+              '—'
+            )}
+          </div>
+          <div className="muted small">
+            {track
+              ? `${track.artists.join(', ')} · ${Number(item.entry.effectiveBpm.toFixed(1))} BPM`
+              : ''}
+          </div>
+        </div>
+      </div>
+      <div className="transport">
+        <div className="buttons">
+          {playing ? (
+            <button type="button" className="primary round" onClick={onPause} aria-label="Pausa">
+              ❚❚
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary round"
+              onClick={onPlay}
+              disabled={!playable}
+              aria-label="Reproducir"
+            >
+              ▶
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onSkip}
+            disabled={!playing}
+            aria-label="Siguiente pista"
+          >
+            ⏭
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onStop}
+            disabled={state.status === 'idle'}
+            aria-label="Detener"
+          >
+            ■
+          </button>
+        </div>
+        <div className="progress">
+          <span className="num small">{formatClock(Math.max(0, state.sessionSec))}</span>
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-label="Avance de la sesión"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(totalSec)}
+            aria-valuenow={Math.round(state.sessionSec)}
+          >
+            <div className="progress-fill" style={{ width: `${progress * 100}%` }} />
+          </div>
+          <span className="num small">{formatClock(totalSec)}</span>
+        </div>
+      </div>
+      <div className="player-meta muted small">
+        <span className="meta-text">
+          {playable
+            ? crossfadeSec > 0
+              ? `Fundido de ${crossfadeSec} s entre pistas`
+              : 'Pistas una tras otra'
+            : 'Esta sesión no tiene audio (catálogo sintético)'}
+          {state.beatMatched && ' · golpes cuadrados'}
+          {tempo}
+          {state.status === 'ended' && ' · sesión terminada'}
+        </span>
+        {playable && crossfadeSec > 0 && (
+          <label
+            className="beat-sync"
+            title="Analiza el audio de las próximas pistas y ajusta el tempo de la que entra para que los golpes coincidan durante el fundido."
+          >
+            <input
+              type="checkbox"
+              checked={beatSync}
+              onChange={(e) => onBeatSync(e.target.checked)}
+            />
+            Cuadrar golpes
+          </label>
+        )}
+      </div>
+    </section>
+  );
+}

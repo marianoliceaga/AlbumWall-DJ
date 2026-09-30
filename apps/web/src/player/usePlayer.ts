@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react';
+import type { MixPlan } from '@batidj/core';
+import { decodeForAnalysis, workerAnalyzer } from './analysis-browser';
+import { AnalyzingBeatSource } from './analyzer';
+import { MixPlayer, type PlayerState } from './engine';
+import { createWebAudioDeck, intervalTicker } from './webaudio';
+
+const IDLE: PlayerState = {
+  status: 'idle',
+  index: 0,
+  sessionSec: 0,
+  beatMatched: false,
+  tempoPct: 0,
+};
+
+/**
+ * One MixPlayer for the page. It (and the AudioContext) is created on the first play, which is a
+ * user gesture, as browsers require. A new session (`sessionId`) stops playback; a replanned plan of
+ * the same session is swapped in without interrupting the track that is playing. With `beatSync`,
+ * upcoming tracks are analyzed in the background and crossfades land on the beat.
+ */
+export function usePlayer(
+  plan: MixPlan | undefined,
+  sessionId: number,
+  onNotice: (text: string) => void,
+  beatSync: boolean,
+) {
+  const playerRef = useRef<MixPlayer | undefined>(undefined);
+  const loadedRef = useRef<{ sessionId: number; plan: MixPlan } | undefined>(undefined);
+  const noticeRef = useRef(onNotice);
+  const [snapshot, setSnapshot] = useState<{ sessionId?: number; state: PlayerState }>({
+    state: IDLE,
+  });
+
+  useEffect(() => {
+    noticeRef.current = onNotice;
+  });
+
+  useEffect(() => {
+    playerRef.current?.stop();
+  }, [sessionId]);
+
+  useEffect(() => {
+    const loaded = loadedRef.current;
+    if (plan && playerRef.current && loaded?.sessionId === sessionId && loaded.plan !== plan) {
+      loadedRef.current = { sessionId, plan };
+      playerRef.current.update(plan);
+    }
+  }, [plan, sessionId]);
+
+  useEffect(() => () => playerRef.current?.stop(), []);
+
+  useEffect(() => {
+    playerRef.current?.setBeatSync(beatSync);
+  }, [beatSync]);
+
+  const ready = (): MixPlayer | undefined => {
+    if (!plan) return undefined;
+    playerRef.current ??= new MixPlayer(
+      createWebAudioDeck,
+      intervalTicker,
+      (state) => {
+        setSnapshot({
+          ...(loadedRef.current ? { sessionId: loadedRef.current.sessionId } : {}),
+          state,
+        });
+        if (state.notice) noticeRef.current(state.notice);
+      },
+      new AnalyzingBeatSource(decodeForAnalysis, workerAnalyzer()),
+    );
+    playerRef.current.setBeatSync(beatSync);
+    const loaded = loadedRef.current;
+    if (loaded?.sessionId !== sessionId || loaded.plan !== plan) {
+      loadedRef.current = { sessionId, plan };
+      playerRef.current.load(plan);
+    }
+    return playerRef.current;
+  };
+
+  const state =
+    plan && snapshot.sessionId === sessionId
+      ? snapshot.state
+      : { ...IDLE, sessionSec: plan?.entries[0]?.startSec ?? 0 };
+
+  return {
+    state,
+    /** Plays from `index`, or resumes (or starts from the top) when no index is given. */
+    play: (index?: number) => {
+      const player = ready();
+      if (!player) return;
+      const resume = index === undefined && player.snapshot.status === 'paused';
+      void player.play(resume ? undefined : (index ?? 0));
+    },
+    pause: () => playerRef.current?.pause(),
+    skip: () => playerRef.current?.skip(),
+    stop: () => playerRef.current?.stop(),
+  };
+}
