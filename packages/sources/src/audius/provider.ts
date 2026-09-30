@@ -61,7 +61,13 @@ type SkipReason = 'unplayable' | 'duration';
 export function mapAudiusTrack(
   raw: AudiusTrack,
   style: string | undefined,
-  options: { minDurationSec: number; maxDurationSec: number; resolvedAt: string },
+  options: {
+    minDurationSec: number;
+    maxDurationSec: number;
+    resolvedAt: string;
+    baseUrl?: string;
+    appName?: string;
+  },
 ): CandidateTrack | SkipReason {
   if (
     raw.is_streamable === false ||
@@ -92,6 +98,7 @@ export function mapAudiusTrack(
   const image = raw.artwork?.['480x480'];
   if (image) track.imageUrl = image;
   if (raw.permalink) track.externalUrl = `https://audius.co${raw.permalink}`;
+  track.streamUrl = `${options.baseUrl ?? AUDIUS_API_BASE}/tracks/${encodeURIComponent(raw.id)}/stream?app_name=${options.appName ?? AUDIUS_APP_NAME}`;
   if (raw.bpm && raw.bpm > 0) {
     const corrected = correctOctave(raw.bpm, styles);
     const key = raw.musical_key ? parseAnyKey(raw.musical_key) : undefined;
@@ -189,6 +196,8 @@ export class AudiusProvider implements CatalogProvider {
               minDurationSec: this.minDurationSec,
               maxDurationSec: this.maxDurationSec,
               resolvedAt,
+              baseUrl: this.baseUrl,
+              appName: this.appName,
             });
             if (typeof mapped === 'string') skipped[mapped]++;
             else if (!byId.has(mapped.id)) byId.set(mapped.id, mapped);

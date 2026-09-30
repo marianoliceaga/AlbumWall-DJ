@@ -13,6 +13,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "dev": "pnpm --parallel --filter @batidj/server --filter @batidj/web dev",
+    "start": "pnpm --filter @batidj/web build && pnpm --filter @batidj/server start",
     "dev:server": "pnpm --filter @batidj/server dev",
     "dev:web": "pnpm --filter @batidj/web dev",
     "batidj": "pnpm --silent --filter @batidj/cli start"

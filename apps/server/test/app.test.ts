@@ -1,16 +1,201 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  AudiusProvider,
+  HttpClient,
+  LocalLibraryProvider,
+  type AudiusTrack,
+  type FetchLike,
+  type SourceFactory,
+} from '@batidj/sources';
 import { buildServer } from '../src/app';
+import { parseRange, resolveLocalTrack } from '../src/local-stream';
 
-describe('server skeleton', () => {
-  const app = buildServer();
+const TECHNO = (
+  JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../packages/sources/test/fixtures/audius-techno-125-132.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as { data: AudiusTrack[] }
+).data;
 
-  afterAll(async () => {
-    await app.close();
+function fakeSources(status = 200): SourceFactory {
+  const fetch: FetchLike = async (url) => {
+    const first = new URL(url).searchParams.get('offset') === '0';
+    return {
+      ok: status === 200,
+      status,
+      headers: { get: () => null },
+      json: async () => ({ data: first ? TECHNO : [] }),
+    };
+  };
+  return {
+    audius: async () =>
+      new AudiusProvider({ http: new HttpClient({ fetch, sleep: async () => {}, maxRetries: 0 }) }),
+    local: async (root) =>
+      new LocalLibraryProvider(root, {
+        readMetadata: async () => ({ genres: ['Techno'], bpm: 128, durationSec: 300 }),
+      }),
+  };
+}
+
+async function musicDir(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'batidj-server-'));
+  await writeFile(join(root, 'a.mp3'), '0123456789');
+  await writeFile(join(root, 'notes.txt'), 'secret');
+  return root;
+}
+
+const request = {
+  styles: ['techno'],
+  bpmWindows: [{ min: 125, max: 132 }],
+  allowHalfDouble: false,
+};
+
+describe('server', () => {
+  it('answers the health check and refuses foreign hosts', async () => {
+    const app = buildServer({ sources: fakeSources() });
+    expect((await app.inject({ url: '/health' })).json()).toEqual({ status: 'ok' });
+    const foreign = await app.inject({ url: '/health', headers: { host: 'evil.example' } });
+    expect(foreign.statusCode).toBe(403);
+    expect(
+      (await app.inject({ url: '/health', headers: { host: '127.0.0.1:5173' } })).statusCode,
+    ).toBe(200);
   });
 
-  it('answers the health check', async () => {
-    const res = await app.inject({ method: 'GET', url: '/health' });
+  it('lists the available catalogs', async () => {
+    expect(
+      (await buildServer({ sources: fakeSources() }).inject({ url: '/api/config' })).json(),
+    ).toEqual({
+      catalogs: ['audius', 'synthetic'],
+      musicDir: null,
+    });
+    const withMusic = buildServer({ sources: fakeSources(), musicDir: '/music' });
+    expect((await withMusic.inject({ url: '/api/config' })).json().catalogs).toEqual([
+      'audius',
+      'local',
+      'synthetic',
+    ]);
+  });
+
+  it('returns Audius candidates with stream URLs', async () => {
+    const app = buildServer({ sources: fakeSources() });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['audius'], request },
+    });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: 'ok' });
+    const body = res.json() as {
+      tracks: { provider: string; streamUrl: string }[];
+      notes: string[];
+    };
+    expect(body.tracks.length).toBeGreaterThan(10);
+    expect(body.tracks[0]?.streamUrl).toMatch(
+      /^https:\/\/api\.audius\.co\/v1\/tracks\/.+\/stream\?app_name=batidj$/,
+    );
+    expect(body.notes[0]).toMatch(/^Audius: \d+ pistas candidatas\.$/);
+  });
+
+  it('serves local candidates through its own stream route', async () => {
+    const dir = await musicDir();
+    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['local', 'synthetic'], request },
+    });
+    const body = res.json() as { tracks: { id: string; provider: string; streamUrl?: string }[] };
+    const local = body.tracks.filter((t) => t.provider === 'local');
+    expect(local).toEqual([
+      expect.objectContaining({
+        id: 'local:a.mp3',
+        streamUrl: '/api/local/stream?id=local%3Aa.mp3',
+      }),
+    ]);
+    expect(body.tracks.filter((t) => t.provider === 'synthetic')).toHaveLength(500);
+  });
+
+  it('rejects bad requests and reports failures', async () => {
+    const app = buildServer({ sources: fakeSources() });
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['napster'], request },
+    });
+    expect(bad.statusCode).toBe(400);
+    const noDir = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['local'], request },
+    });
+    expect(noDir.json().error).toContain('BATIDJ_MUSIC_DIR');
+    const down = buildServer({ sources: fakeSources(503) });
+    const res = await down.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['audius'], request },
+    });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toBe('No se pudo consultar Audius (HTTP 503).');
+  });
+
+  it('streams local files with byte ranges', async () => {
+    const dir = await musicDir();
+    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    const url = '/api/local/stream?id=local%3Aa.mp3';
+    const full = await app.inject({ url });
+    expect(full.statusCode).toBe(200);
+    expect(full.headers['content-type']).toBe('audio/mpeg');
+    expect(full.body).toBe('0123456789');
+    const part = await app.inject({ url, headers: { range: 'bytes=2-5' } });
+    expect(part.statusCode).toBe(206);
+    expect(part.body).toBe('2345');
+    expect(part.headers['content-range']).toBe('bytes 2-5/10');
+    const tail = await app.inject({ url, headers: { range: 'bytes=-3' } });
+    expect(tail.body).toBe('789');
+    expect((await app.inject({ url, headers: { range: 'bytes=20-' } })).statusCode).toBe(416);
+  });
+
+  it('never serves files outside the music folder or that are not audio', async () => {
+    const dir = await musicDir();
+    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    for (const id of [
+      'local:../etc/passwd.mp3',
+      'local:notes.txt',
+      'local:missing.mp3',
+      'a.mp3',
+      'local:/etc/x.mp3',
+    ]) {
+      const res = await app.inject({ url: `/api/local/stream?id=${encodeURIComponent(id)}` });
+      expect(res.statusCode).toBe(404);
+    }
+    expect(resolveLocalTrack('/music', 'local:House/a.mp3')).toBe('/music/House/a.mp3');
+  });
+
+  it('serves the built web app', async () => {
+    const dist = await mkdtemp(join(tmpdir(), 'batidj-dist-'));
+    await writeFile(join(dist, 'index.html'), '<h1>BatiDJ</h1>');
+    const res = await buildServer({ sources: fakeSources(), webDist: dist }).inject({ url: '/' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('BatiDJ');
+  });
+});
+
+describe('parseRange', () => {
+  it('handles open, closed, suffix and invalid ranges', () => {
+    expect(parseRange(undefined, 10)).toBeUndefined();
+    expect(parseRange('bytes=0-', 10)).toEqual({ start: 0, end: 9 });
+    expect(parseRange('bytes=3-100', 10)).toEqual({ start: 3, end: 9 });
+    expect(parseRange('bytes=-4', 10)).toEqual({ start: 6, end: 9 });
+    expect(parseRange('bytes=5-2', 10)).toBe('invalid');
+    expect(parseRange('items=1-2', 10)).toBe('invalid');
   });
 });

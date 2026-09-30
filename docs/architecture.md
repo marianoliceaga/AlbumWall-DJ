@@ -239,63 +239,70 @@ Fichero JSON por fuente en `$XDG_CACHE_HOME/batidj` (o `~/.cache/batidj`), detr�
 `audius.json` (páginas de búsqueda, 6 h) y `local-tags.json` (etiquetas por ruta + tamaño + fecha de
 modificación). `--no-cache` la desactiva. Se sustituirá por SQLite si crece (D9).
 
-## Servidor (`apps/server`)
+## Servidor (`apps/server`, fase 3)
 
-- `GET /health` (fase 0).
-- Autenticación (fase 2): `GET /auth/login` (genera verificador PKCE y `state` en una cookie firmada y redirige a
-  Spotify), `GET /callback` (canjea el código; guarda los tokens en el servidor asociados a una cookie de sesión
-  httpOnly), `GET /api/auth/token` (access token de vida corta para el SDK, refrescado si hace falta),
-  `POST /api/auth/logout`.
-- Datos (fase 2): `POST /api/candidates` (estilos + ventanas de BPM → página de candidatos con BPM),
-  `GET|PUT /api/bpm/:id` (override manual), `POST /api/cache/clear`.
-- En desarrollo, Vite (`127.0.0.1:5173`) hace de proxy de `/auth`, `/callback` y `/api` hacia el servidor
-  (`127.0.0.1:8787`), así que la redirect URI registrada es `http://127.0.0.1:5173/callback`.
-- La API key de GetSongBPM solo existe en el servidor.
+Fastify en `127.0.0.1:8787`. En desarrollo, Vite (`127.0.0.1:5173`) le reenvía `/api`; con `pnpm start` sirve
+también la web compilada (`apps/web/dist`).
 
-## Reproducción
+| Ruta                         | Qué hace                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /health`                | Comprobación de vida                                                                              |
+| `GET /api/config`            | Catálogos disponibles (`local` solo si hay `BATIDJ_MUSIC_DIR`)                                    |
+| `POST /api/candidates`       | `{ catalogs, request }` → `{ tracks, notes }`; cuerpo validado con zod; 502 si Audius no responde |
+| `GET /api/local/stream?id=…` | Audio de un archivo local con soporte de rangos (`206`, `416`)                                    |
 
-### Modo «Control BatiDJ» (Web Playback SDK)
+- **Seguridad:** solo responde a peticiones cuyo `Host` es `127.0.0.1`, `localhost` o `[::1]` (defensa contra DNS
+  rebinding). El streaming local solo sirve archivos de audio **dentro** de la carpeta de música: se resuelve la
+  ruta, se rechaza todo lo que salga de ella (`../`, rutas absolutas) y cualquier extensión que no sea de audio.
+- El planificador no corre en el servidor (D3): la web pide candidatas y planifica en el navegador.
 
-`PlaybackOrchestrator` es una máquina de estados **pura** en `core`, dirigida por eventos y con reloj y reproductor
-inyectados (así se prueba con reloj simulado, criterio de aceptación 9):
+## Reproducción (fase 3)
 
-```mermaid
-stateDiagram-v2
-  [*] --> Idle
-  Idle --> Starting: start(plan)
-  Starting --> Playing: player_state_changed (pista i suena)
-  Playing --> FadingOut: t ≥ cueOut(i) − fade
-  FadingOut --> Switching: volumen = 0 → pause()
-  Switching --> FadingIn: pausa confirmada → play(i+1, cueIn)
-  FadingIn --> Playing: pista i+1 confirmada → subir volumen
-  Playing --> Finished: no quedan pistas
-  Playing --> Paused: pausa del usuario
-  Paused --> Playing: reanudar
-```
+### Línea de tiempo (`playbackTimeline` en `core`)
 
-- **Invariante:** solo se ordena `play(i+1)` cuando el estado confirma la pausa de `i`. Hay un único reproductor
-  del SDK por página. Los tests comprueban que los intervalos audibles nunca se solapan.
-- **Comandos serializados** (la API no garantiza el orden): cola de comandos con uno en vuelo cada vez y
-  confirmación por `player_state_changed` o, como respaldo, por consulta de estado con timeout.
-- **Latencia:** se mide el tiempo entre orden y confirmación (media móvil) y se adelanta el fade-out esa cantidad.
-- **Control externo:** si el estado muestra otra pista u otro dispositivo, el orquestador pasa a «desincronizado»,
-  lo muestra en la UI y ofrece replanificar desde ahí.
-- **Pestañas en segundo plano:** los temporizadores se ralentizan cuando la pestaña no está visible; una pestaña
-  que reproduce audio suele estar exenta, pero el orquestador no depende solo de temporizadores: también reacciona
-  a `player_state_changed`.
+Calcula cuándo suena cada entrada y cómo entra y sale. Dos pistas consecutivas se solapan `crossfadeSec` solo si
+las dos fuentes lo permiten (`PROVIDER_POLICIES`); si no, la siguiente empieza cuando termina la anterior, sin
+ningún solape (criterio 9, con test de simulación). El planificador ya cuenta cada pista como su duración menos
+el fundido, así que las fronteras de tramo se mantienen con fundidos.
 
-### Modo «Cola Spotify» (dispositivo Connect)
+### Motor (`apps/web/src/player/engine.ts`)
 
-- `PUT /me/player/play` con la lista de `uris` del plan en el dispositivo elegido. Las transiciones son las del
-  cliente de Spotify (su crossfade si el usuario lo tiene activado). Sin recortes.
-- La cola de Spotify no se puede vaciar por API. Por eso se usa `play` con `uris` en vez de `POST /queue`, y al
-  replanificar se vuelve a emitir `play` en el siguiente cambio de pista para no cortar la que suena.
-  (Falta confirmar en la fase 3 el máximo de `uris` por llamada.)
-- Modo recomendado en móvil (ver notas de la API).
+`MixPlayer` reproduce el plan con **dos platos alternos**. No depende del DOM: los platos (`Deck`) y el reloj
+(`Ticker`) se inyectan, y los tests los simulan.
+
+- Cada 100 ms mira la posición del plato activo. Cuando quedan `fadeOutSec` segundos (o el MP3 real termina antes
+  de lo que decía el catálogo), arranca la siguiente pista en el otro plato desde su `cueInSec` y lanza un fundido
+  de igual potencia (`crossfadeGains`): coseno para la que sale y seno para la que entra.
+- Sin fundido permitido: para la pista y solo después arranca la siguiente.
+- Todo se guía por posiciones de plato, así que saltar, pausar o un arranque lento no descuadran las transiciones
+  siguientes. Saltar hace un fundido corto (2 s).
+- Pistas sin audio (catálogo sintético) se saltan; si una falla al cargar o reproducir, se avisa y se pasa a la
+  siguiente.
+
+### Plato real (`webaudio.ts`)
+
+Un `<audio crossOrigin="anonymous">` conectado a un `GainNode` de Web Audio; los fundidos son curvas programadas
+con `setValueCurveAtTime` en el reloj de audio, así que suenan suaves aunque el navegador ralentice los
+temporizadores. El `AudioContext` se crea en el primer «Reproducir» (gesto del usuario, como exigen los
+navegadores). Audius sirve los MP3 con `Access-Control-Allow-Origin: *` (comprobado), requisito para pasarlos por
+Web Audio; los archivos locales llegan del mismo origen.
+
+### Interfaz (`apps/web`)
+
+Formulario (estilos, rango de BPM, duración o tramos, fuentes, ajustes avanzados), editor de tramos sincronizado
+en los dos sentidos con el texto de `--plan` (con botón para aplicar la sugerencia de un error), gráfica SVG de BPM
+objetivo frente a BPM de las pistas (con cruceta, tooltip, teclado y clic para reproducir desde una pista), tabla
+del plan, barra de reproducción fija, avisos y fuentes. Colores de la paleta de referencia de visualización,
+validados en claro y en oscuro; sin desbordamiento horizontal a 390 px.
 
 ### Exportación
 
-`POST /me/playlists` + `POST /playlists/{id}/items` en lotes de 100; también exportación a JSON del `MixPlan`.
+JSON (especificación + plan) y M3U extendido con la URL de audio de cada pista (Audius o el servidor local).
+
+### Spotify (opcional, no implementado)
+
+Si algún día se añade, su política impide solapar: `playbackTimeline` ya lo respeta. El diseño de los modos «Cola
+Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
 
 ## CLI (`apps/cli`)
 
@@ -314,7 +321,12 @@ stateDiagram-v2
 - `core`: tests unitarios exhaustivos + catálogo sintético con semilla (~500 pistas) para el planificador.
 - `sources`: tests con respuestas reales de Audius grabadas en `packages/sources/test/fixtures` y un MP3 con
   etiquetas ID3 generado en el propio test (nunca red real en tests).
-- Orquestador: tests con reloj y reproductor simulados.
+- Reproductor: tests del motor con platos y reloj simulados (fundidos, no solape con Spotify, saltos, pausa,
+  errores, MP3 más cortos de lo anunciado, recortes).
+- Servidor: tests con `inject` (rangos, rutas maliciosas, Host ajeno, web estática).
+- Comprobación manual con Chromium headless (Playwright): interfaz, errores, modo oscuro, móvil y reproducción real
+  de archivos locales con fundidos. En el entorno cloud, Chromium no confía en la interceptación TLS del proxy, así
+  que la reproducción de Audius en el navegador se verificó solo a nivel de cabeceras (CORS) con curl.
 
 ## Decisiones
 
@@ -334,6 +346,9 @@ stateDiagram-v2
 | D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                |
 | D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                    |
 | D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                 |
+| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan              |
+| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores             |
+| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                   |
 
 ## Riesgos y preguntas abiertas
 

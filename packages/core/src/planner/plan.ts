@@ -1,4 +1,5 @@
 import { buildTargetCurve } from '../curve';
+import { entrySlotEnd } from '../playback';
 import { validateSpec } from '../spec/validate';
 import { normalizeStyle } from '../styles';
 import { formatClock } from '../time';
@@ -23,11 +24,11 @@ import { LevelSearch, type SearchResult } from './search';
 export const DEFAULT_BEAM_WIDTH = 8;
 export const DEFAULT_CHILDREN_PER_STATE = 12;
 
-function entryEnd(entry: PlanEntry): number {
-  return entry.startSec + entry.cueOutSec - entry.cueInSec;
-}
-
-function summarize(entries: readonly PlanEntry[], curve: TargetCurve): SegmentSummary[] {
+function summarize(
+  entries: readonly PlanEntry[],
+  curve: TargetCurve,
+  crossfadeSec: number,
+): SegmentSummary[] {
   return curve.boundariesSec.map((requestedEndSec, i) => {
     const inSegment = entries.filter((e) => e.segmentIndex === i);
     const upTo = entries.filter((e) => e.segmentIndex <= i);
@@ -35,7 +36,7 @@ function summarize(entries: readonly PlanEntry[], curve: TargetCurve): SegmentSu
     const mean = inSegment.reduce((sum, e) => sum + e.effectiveBpm, 0) / (inSegment.length || 1);
     return {
       requestedEndSec,
-      actualEndSec: last ? entryEnd(last) : 0,
+      actualEndSec: last ? entrySlotEnd(last, crossfadeSec) : 0,
       meanBpm: Math.round(mean * 10) / 10,
     };
   });
@@ -43,6 +44,25 @@ function summarize(entries: readonly PlanEntry[], curve: TargetCurve): SegmentSu
 
 function stylesMatch(track: CandidateTrack, styles: readonly string[]): boolean {
   return styles.length === 0 || track.styles.some((s) => styles.includes(normalizeStyle(s)));
+}
+
+/**
+ * The target curve planMix uses for this spec and pool (styles-only sessions centre on the tempo
+ * of the matching candidates). Exposed so that charts draw exactly what the planner aimed at.
+ */
+export function sessionCurve(
+  spec: SessionSpec,
+  pool: readonly CandidateTrack[],
+  options: Pick<PlannerOptions, 'horizonSec'> = {},
+): TargetCurve {
+  const styles = spec.styles.map(normalizeStyle);
+  const poolBpms = pool
+    .filter((t) => t.bpm !== undefined && stylesMatch(t, styles))
+    .map((t) => t.bpm?.bpm as number);
+  return buildTargetCurve(spec, {
+    poolBpms,
+    ...(options.horizonSec !== undefined ? { horizonSec: options.horizonSec } : {}),
+  });
 }
 
 /**
@@ -71,11 +91,7 @@ export function planMix(
     });
   }
 
-  const styles = spec.styles.map(normalizeStyle);
-  const curve = buildTargetCurve(spec, {
-    poolBpms: usable.filter((t) => stylesMatch(t, styles)).map((t) => t.bpm?.bpm as number),
-    ...(options.horizonSec !== undefined ? { horizonSec: options.horizonSec } : {}),
-  });
+  const curve = sessionCurve(spec, usable, options);
   if (curve.infinite) {
     warnings.push({
       code: 'horizon',
@@ -102,7 +118,7 @@ export function planMix(
     result = new LevelSearch(setup, step.level).run();
   }
 
-  const segments = summarize(result.entries, curve);
+  const segments = summarize(result.entries, curve, spec.crossfadeSec);
   const stuckSegment = result.stuck ? curve.segmentAt(result.endSec) : Number.POSITIVE_INFINITY;
   if (result.stuck) {
     warnings.push({
@@ -127,6 +143,7 @@ export function planMix(
   return {
     durationSec: curve.durationSec,
     infinite: curve.infinite,
+    crossfadeSec: spec.crossfadeSec,
     entries: result.entries,
     segments,
     warnings,

@@ -9,6 +9,10 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "fastify": "^5.12.5"
+    "@batidj/core": "workspace:*",
+    "@batidj/sources": "workspace:*",
+    "@fastify/static": "^10.1.5",
+    "fastify": "^5.12.5",
+    "zod": "^4.6.5"
   }
 }

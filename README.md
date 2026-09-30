@@ -10,19 +10,31 @@ plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gr
 
 ## Estado
 
-**Fase 2 completada:** `batidj plan` genera sesiones con pistas reales de Audius y de tu carpeta de música.
-Todavía no reproduce (fase 3).
+**Fase 3 completada:** interfaz web que genera la sesión, la dibuja y la reproduce con fundidos. La CLI sigue
+disponible para generar planes.
 
 | Fase | Contenido                                                               | Estado    |
 | ---- | ----------------------------------------------------------------------- | --------- |
 | 0    | Verificación de APIs, arquitectura, esqueleto                           | ✅        |
 | 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅        |
 | 2    | Fuentes reales: Audius y archivos locales, con caché                    | ✅        |
-| 3    | Web: formulario, gráfica y reproducción con fundidos                    | Pendiente |
+| 3    | Web: formulario, gráfica y reproducción con fundidos                    | ✅        |
 | 4    | Replanificación en vivo, overrides de BPM, pulido                       | Pendiente |
 | 5    | (Opcional) Análisis local de BPM                                        | Pendiente |
 
-## Uso
+## Web
+
+```sh
+pnpm install
+BATIDJ_MUSIC_DIR=~/Música pnpm start     # compila la web y la sirve en http://127.0.0.1:8787
+```
+
+(`BATIDJ_MUSIC_DIR` es opcional: sin él solo se usa Audius.) Elige estilos, un rango de BPM o un plan por tramos,
+pulsa «Generar sesión» y luego «Reproducir». Las pistas se encadenan con fundidos (8 s por defecto, ajustable en
+«Ajustes avanzados»). En la gráfica o en la lista puedes pulsar una pista para empezar desde ella, y exportar la
+sesión en JSON o como lista M3U.
+
+## Línea de comandos
 
 ```sh
 pnpm -s batidj plan --styles techno --bpm 125-132 --duration 60m                 # Audius
@@ -50,6 +62,7 @@ Gramática de `--plan`: tramos `duración@BPM` separados por comas. BPM fijo (`1
 | `--bpm-tol`     | Tolerancia de BPM (`3%` por defecto)                                             |
 | `--no-halftime` | No interpretar pistas a mitad o doble tempo                                      |
 | `--trim`        | Recorte máximo por pista para cuadrar tramos (fronteras a ±10 s en vez de ±90 s) |
+| `--crossfade`   | Fundido entre pistas (p. ej. `8s`); el plan lo tiene en cuenta al cuadrar tramos |
 | `--seed`        | Repite exactamente un plan                                                       |
 | `--catalog`     | `audius` (por defecto), `local`, `synthetic` o varias: `audius,local`            |
 | `--music-dir`   | Carpeta de música para `local` (o variable `BATIDJ_MUSIC_DIR`)                   |
@@ -88,8 +101,7 @@ Requisitos: Node 22.12 o superior y pnpm 10 (`corepack enable`).
 pnpm install
 pnpm check          # lint + formato + tipos + tests
 pnpm -s batidj --help
-pnpm dev:server     # http://127.0.0.1:8787/health
-pnpm dev:web        # http://127.0.0.1:5173
+pnpm dev            # servidor (127.0.0.1:8787) + web con recarga (http://127.0.0.1:5173)
 ```
 
 Estructura:
@@ -98,7 +110,7 @@ Estructura:
 packages/core     dominio y planificador (puro, sin E/S)
 packages/sources  fuentes de música: Audius, archivos locales, caché
 apps/cli          comando batidj
-apps/server       Fastify (la web lo usará en la fase 3)
+apps/server       Fastify: candidatas, audio local y la web compilada
 apps/web          Vite + React: interfaz y reproductor
 docs/             notas de API y arquitectura
 ```

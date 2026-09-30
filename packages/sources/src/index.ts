@@ -9,6 +9,7 @@ export {
   type AudiusTrack,
 } from './audius/provider';
 export { defaultCacheDir, JsonFileCache, MemoryCache, type Cache } from './cache';
+export { createSources, type SourceFactory } from './factory';
 export { HttpClient, HttpError, type FetchLike, type HttpClientOptions } from './http';
 export { candidateRequestFor, loadCandidates } from './load';
 export {

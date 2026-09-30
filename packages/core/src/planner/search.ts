@@ -2,6 +2,7 @@ import { keyTransitionCost } from '../camelot';
 import { createRng, type Rng } from '../random';
 import { neighborStyles, normalizeStyle } from '../styles';
 import { bandDeviationPct, idealDeviationPct, TEMPO_FACTORS } from '../tempo';
+import { entrySlotEnd } from '../playback';
 import type { CandidateTrack, PlanEntry, SessionSpec, TargetCurve, TempoFactor } from '../types';
 import { boundaryErrorEstimator } from './estimator';
 import {
@@ -49,10 +50,6 @@ interface Node {
   cost: number;
 }
 
-function entryEnd(entry: PlanEntry): number {
-  return entry.startSec + entry.cueOutSec - entry.cueInSec;
-}
-
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -86,7 +83,8 @@ export class LevelSearch {
       (styles) =>
         new Set([...styles].flatMap((s) => neighborStyles(s)).filter((s) => !styles.has(s))),
     );
-    const durations = pool.map((t) => t.durationSec);
+    const overlap = spec.crossfadeSec;
+    const durations = this.options.map((o) => o.track.durationSec - overlap);
     this.minHalfSec = durations.length > 0 ? Math.min(...durations) / 2 : 0;
     this.maxHalfSec = durations.length > 0 ? Math.max(...durations) / 2 : 0;
     this.estimators = curve.boundariesSec.map((end, i) => {
@@ -96,7 +94,7 @@ export class LevelSearch {
         (o) => o.effectiveBpm >= lo && o.effectiveBpm <= hi && this.styleCost(o, i) !== null,
       );
       return boundaryErrorEstimator(
-        eligible.map((o) => o.track.durationSec),
+        eligible.map((o) => o.track.durationSec - overlap),
         end - start,
         spec.maxTrimSec,
       );
@@ -109,7 +107,8 @@ export class LevelSearch {
     const out: TrackOption[] = [];
     for (const track of pool) {
       const raw = track.bpm?.bpm;
-      if (raw === undefined || !(track.durationSec > 0)) continue;
+      // A track must outlast the fades into and out of it.
+      if (raw === undefined || !(track.durationSec > 2 * this.setup.spec.crossfadeSec)) continue;
       const artists = track.artists.map((a) => a.toLowerCase());
       const styles = track.styles.map(normalizeStyle);
       for (const tempoFactor of factors) {
@@ -196,7 +195,8 @@ export class LevelSearch {
       const o = this.options[i] as TrackOption;
       if (o.effectiveBpm > window.hi) break;
       if (used.has(o.track.id) || o.artists.some((a) => recentArtists.has(a))) continue;
-      const duration = o.track.durationSec;
+      // The next track starts `crossfadeSec` before this one ends: plan with that shorter slot.
+      const duration = o.track.durationSec - spec.crossfadeSec;
       const mid = t + duration / 2;
       if (mid >= total) continue;
       const segment = curve.segmentAt(mid);
@@ -250,7 +250,7 @@ export class LevelSearch {
           track: o.track,
           startSec: t,
           cueInSec: 0,
-          cueOutSec: duration - (end - endSec),
+          cueOutSec: o.track.durationSec - (end - endSec),
           effectiveBpm: o.effectiveBpm,
           tempoFactor: o.tempoFactor,
           targetBpm: round2(target.ideal),
@@ -281,7 +281,12 @@ export class LevelSearch {
     const total = this.setup.curve.durationSec;
     let root: Node = { parent: null, entry: null, endSec: 0, cost: 0 };
     for (const entry of this.setup.prefix) {
-      root = { parent: root, entry, endSec: entryEnd(entry), cost: 0 };
+      root = {
+        parent: root,
+        entry,
+        endSec: entrySlotEnd(entry, this.setup.spec.crossfadeSec),
+        cost: 0,
+      };
     }
 
     let best: Node | null = root.endSec >= total ? root : null;

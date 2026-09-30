@@ -18,6 +18,7 @@ export {
 export { parseBpmSpecText, parsePlan } from './plan';
 export { MAX_BPM, MIN_BPM } from './tokens';
 export {
+  MAX_CROSSFADE_SEC,
   MAX_SESSION_SEC,
   MAX_TRIM_SEC,
   SHORT_SEGMENT_SEC,

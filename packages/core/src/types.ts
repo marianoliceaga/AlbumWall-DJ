@@ -28,6 +28,11 @@ export interface SessionSpec {
   allowHalfDouble: boolean;
   /** 0 disables trimming. */
   maxTrimSec: number;
+  /**
+   * Seconds each transition overlaps the next track (0 = back to back). The planner counts every
+   * track as its length minus this, so segment boundaries stay right once fades are applied.
+   */
+  crossfadeSec: number;
   seed: number;
 }
 
@@ -81,6 +86,8 @@ export interface CandidateTrack {
   imageUrl?: string;
   /** Page of the track on its service, for attribution. */
   externalUrl?: string;
+  /** Where the player fetches the audio; absent when the track cannot be played (synthetic). */
+  streamUrl?: string;
   /** Styles of the searches that found this track, plus its own genre tags. */
   styles: string[];
   bpm?: BpmInfo;
@@ -129,6 +136,8 @@ export interface MixPlan {
   /** Planned length; for infinite sessions, the planning horizon. */
   durationSec: number;
   infinite: boolean;
+  /** Overlap between consecutive tracks the plan was built for. */
+  crossfadeSec: number;
   entries: PlanEntry[];
   segments: SegmentSummary[];
   warnings: PlanWarning[];

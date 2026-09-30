@@ -21,6 +21,8 @@ export interface SessionInput {
   bpmTolerance?: string | number;
   halftime?: boolean;
   trim?: string;
+  /** Overlap between tracks, e.g. "8s". */
+  crossfade?: string;
   seed?: string | number;
 }
 
@@ -29,6 +31,7 @@ export const SPEC_DEFAULTS = {
   bpmTolerancePct: 3,
   allowHalfDouble: true,
   maxTrimSec: 0,
+  crossfadeSec: 0,
 };
 
 const SHAPES: readonly CurveShape[] = ['asc', 'flat', 'desc', 'wave'];
@@ -179,6 +182,7 @@ export function parseSessionInput(
     bpmTolerancePct: SPEC_DEFAULTS.bpmTolerancePct,
     allowHalfDouble: input.halftime ?? SPEC_DEFAULTS.allowHalfDouble,
     maxTrimSec: SPEC_DEFAULTS.maxTrimSec,
+    crossfadeSec: SPEC_DEFAULTS.crossfadeSec,
     seed: defaults.seed,
   };
   const take = <T>(result: Result<T>, apply: (value: T) => void) => {
@@ -230,6 +234,11 @@ export function parseSessionInput(
   if (input.trim !== undefined) {
     take(parseDurationText(input.trim, 'trim'), (v) => {
       spec.maxTrimSec = v;
+    });
+  }
+  if (input.crossfade !== undefined) {
+    take(parseDurationText(input.crossfade, 'crossfade'), (v) => {
+      spec.crossfadeSec = v;
     });
   }
   if (input.seed !== undefined) {

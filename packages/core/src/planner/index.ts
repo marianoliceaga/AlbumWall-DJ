@@ -5,5 +5,11 @@ export {
   type CostWeights,
   type PlannerOptions,
 } from './options';
-export { DEFAULT_BEAM_WIDTH, DEFAULT_CHILDREN_PER_STATE, planMix, replanMix } from './plan';
+export {
+  DEFAULT_BEAM_WIDTH,
+  DEFAULT_CHILDREN_PER_STATE,
+  planMix,
+  replanMix,
+  sessionCurve,
+} from './plan';
 export { baseLevel, relaxationSteps, type RelaxationLevel, type RelaxationStep } from './relax';

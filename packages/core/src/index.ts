@@ -28,4 +28,11 @@ export {
 export { bandDeviationPct, idealDeviationPct, pickEffectiveBpm, TEMPO_FACTORS } from './tempo';
 export { formatClock } from './time';
 export { PROVIDER_POLICIES, type ProviderPolicy } from './providers';
+export {
+  crossfadeGains,
+  entrySlotEnd,
+  playbackTimeline,
+  toM3U,
+  type TimelineItem,
+} from './playback';
 export { bpmWindowsFor, MAX_RELAXED_TOLERANCE_PCT, stylesOf, type BpmWindow } from './windows';

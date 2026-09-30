@@ -22,6 +22,7 @@ export function buildProgram(io: CliIo = processIo): Command {
     .option('--bpm-tol <pct>', 'tolerancia de BPM, p. ej. 3%')
     .option('--no-halftime', 'desactiva la interpretación mitad/doble tempo')
     .option('--trim <duración>', 'recorte máximo por pista, p. ej. 45s (0 = sin recortes)')
+    .option('--crossfade <duración>', 'fundido entre pistas, p. ej. 8s (0 = una tras otra)')
     .option('--seed <n>', 'semilla para un plan reproducible')
     .option(
       '--catalog <origen>',

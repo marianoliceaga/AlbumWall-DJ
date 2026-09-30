@@ -28,6 +28,7 @@ export interface PlanOptions {
   bpmTol?: string;
   halftime?: boolean;
   trim?: string;
+  crossfade?: string;
   seed?: string;
   catalog?: string;
   musicDir?: string;
@@ -70,6 +71,7 @@ function mergeInput(fromFile: SessionInput, options: PlanOptions): SessionInput 
   if (options.bpmTol !== undefined) input.bpmTolerance = options.bpmTol;
   if (options.halftime === false) input.halftime = false;
   if (options.trim !== undefined) input.trim = options.trim;
+  if (options.crossfade !== undefined) input.crossfade = options.crossfade;
   if (options.seed !== undefined) input.seed = options.seed;
   return input;
 }

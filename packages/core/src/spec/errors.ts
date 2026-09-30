@@ -1,5 +1,14 @@
 export type SpecField =
-  'styles' | 'bpm' | 'duration' | 'plan' | 'shape' | 'bpmTolerance' | 'trim' | 'seed' | 'spec';
+  | 'styles'
+  | 'bpm'
+  | 'duration'
+  | 'plan'
+  | 'shape'
+  | 'bpmTolerance'
+  | 'trim'
+  | 'crossfade'
+  | 'seed'
+  | 'spec';
 
 /** A user-facing problem with the session spec. Messages are in Spanish. */
 export interface SpecError {
@@ -22,6 +31,7 @@ export const FIELD_LABELS: Record<SpecField, string> = {
   shape: '--shape',
   bpmTolerance: '--bpm-tol',
   trim: '--trim',
+  crossfade: '--crossfade',
   seed: '--seed',
   spec: '--spec',
 };

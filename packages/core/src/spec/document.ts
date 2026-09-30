@@ -29,6 +29,7 @@ export const sessionDocumentSchema = z
     bpmTolerance: z.union([z.string(), z.number()]).optional(),
     halftime: z.boolean().optional(),
     trim: z.string().optional(),
+    crossfade: z.string().optional(),
     seed: z.union([z.number().int(), z.string()]).optional(),
   })
   .strict();

@@ -5,6 +5,7 @@ import { formatNumber } from './tokens';
 
 export const MAX_SESSION_SEC = 12 * 3600;
 export const MAX_TRIM_SEC = 180;
+export const MAX_CROSSFADE_SEC = 30;
 /** Below this a segment is shorter than most tracks, so its boundary can only be approximate. */
 export const SHORT_SEGMENT_SEC = 120;
 
@@ -75,6 +76,12 @@ export function validateSpec(spec: SessionSpec): Validation {
     errors.push({ field: 'duration', message: 'la sesión no puede durar más de 12 h.' });
   }
 
+  if (spec.crossfadeSec > MAX_CROSSFADE_SEC) {
+    errors.push({
+      field: 'crossfade',
+      message: 'el fundido entre pistas puede durar como mucho 30 s.',
+    });
+  }
   if (spec.maxTrimSec > MAX_TRIM_SEC) {
     errors.push({ field: 'trim', message: 'el recorte máximo por pista es de 3 min.' });
   }

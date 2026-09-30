@@ -15,6 +15,7 @@ describe('parseSessionInput', () => {
         bpmTolerancePct: 3,
         allowHalfDouble: true,
         maxTrimSec: 0,
+        crossfadeSec: 0,
         seed: 7,
       },
     });
@@ -29,6 +30,7 @@ describe('parseSessionInput', () => {
       bpmTolerance: '5%',
       halftime: false,
       trim: '45s',
+      crossfade: '8s',
       seed: '123',
     });
     expect(result).toEqual({
@@ -41,6 +43,7 @@ describe('parseSessionInput', () => {
         bpmTolerancePct: 5,
         allowHalfDouble: false,
         maxTrimSec: 45,
+        crossfadeSec: 8,
         seed: 123,
       },
     });
