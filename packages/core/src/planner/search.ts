@@ -23,6 +23,11 @@ export interface SearchSetup {
   prefix: readonly PlanEntry[];
   beamWidth: number;
   childrenPerState: number;
+  /**
+   * Plan only up to this session time, treated as a boundary (used to fill the gap before an
+   * anchored track). Defaults to the end of the curve.
+   */
+  stopAtSec?: number;
 }
 
 export interface SearchResult {
@@ -65,6 +70,9 @@ export class LevelSearch {
   private readonly rng: Rng;
   /** Boundary errors are scored relative to the accuracy the user can expect. */
   private readonly boundaryScaleSec: number;
+  /** Where this search ends, and the boundaries it must respect up to there. */
+  private readonly total: number;
+  private readonly boundaries: number[];
 
   constructor(
     private readonly setup: SearchSetup,
@@ -72,6 +80,8 @@ export class LevelSearch {
   ) {
     const { spec, curve, pool } = setup;
     this.rng = createRng(spec.seed);
+    this.total = Math.min(setup.stopAtSec ?? curve.durationSec, curve.durationSec);
+    this.boundaries = [...curve.boundariesSec.filter((b) => b < this.total - 1e-6), this.total];
     this.boundaryScaleSec =
       spec.maxTrimSec > 0 ? TRIMMED_BOUNDARY_TOLERANCE_SEC : BOUNDARY_TOLERANCE_SEC;
     this.options = this.buildOptions(pool);
@@ -162,9 +172,9 @@ export class LevelSearch {
   /** Estimated cost of the next boundary for a state ending at `endSec`. */
   private heuristic(endSec: number): number {
     const { curve, weights } = this.setup;
-    if (endSec >= curve.durationSec) return 0;
+    if (endSec >= this.total) return 0;
     const segment = curve.segmentAt(endSec);
-    const gap = (curve.boundariesSec[segment] as number) - endSec;
+    const gap = (this.boundaries.find((b) => b > endSec) ?? this.total) - endSec;
     const estimate = this.estimators[segment]?.(gap) ?? 0;
     return weights.boundary * (estimate / this.boundaryScaleSec) ** 2;
   }
@@ -173,8 +183,8 @@ export class LevelSearch {
   private expand(node: Node): { children: { node: Node; score: number }[]; stop: Node } {
     const { spec, curve, weights: w } = this.setup;
     const t = node.endSec;
-    const total = curve.durationSec;
-    const boundaries = curve.boundariesSec;
+    const total = this.total;
+    const boundaries = this.boundaries;
     const tol = this.level.tolerancePct;
 
     const used = new Set<string>();
@@ -278,7 +288,7 @@ export class LevelSearch {
   }
 
   run(): SearchResult {
-    const total = this.setup.curve.durationSec;
+    const total = this.total;
     let root: Node = { parent: null, entry: null, endSec: 0, cost: 0 };
     for (const entry of this.setup.prefix) {
       root = {

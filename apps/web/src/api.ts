@@ -1,4 +1,4 @@
-import type { BpmWindow, CandidateTrack } from '@batidj/core';
+import type { BpmOverride, BpmOverrides, BpmWindow, CandidateTrack } from '@batidj/core';
 
 export type Catalog = 'audius' | 'local' | 'synthetic';
 
@@ -23,6 +23,7 @@ export async function getConfig(): Promise<ServerConfig> {
   return json<ServerConfig>(await fetch('/api/config'));
 }
 
+/** Candidates with the sources' own BPM; the app applies the user's corrections itself. */
 export async function fetchCandidates(
   catalogs: Catalog[],
   request: CandidateRequest,
@@ -31,7 +32,29 @@ export async function fetchCandidates(
     await fetch('/api/candidates', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ catalogs, request }),
+      body: JSON.stringify({ catalogs, request, applyOverrides: false }),
     }),
   );
+}
+
+export async function getOverrides(): Promise<BpmOverrides> {
+  return json<BpmOverrides>(await fetch('/api/overrides'));
+}
+
+export async function saveOverride(
+  trackId: string,
+  bpm: string,
+  key: string,
+): Promise<BpmOverride> {
+  const res = await fetch(`/api/overrides/${encodeURIComponent(trackId)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ bpm, ...(key.trim() ? { key } : {}) }),
+  });
+  return (await json<{ override: BpmOverride }>(res)).override;
+}
+
+export async function deleteOverride(trackId: string): Promise<void> {
+  const res = await fetch(`/api/overrides/${encodeURIComponent(trackId)}`, { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) throw new Error(`Error del servidor (HTTP ${res.status}).`);
 }

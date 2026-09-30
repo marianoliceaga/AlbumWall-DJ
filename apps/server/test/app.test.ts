@@ -26,6 +26,9 @@ const TECHNO = (
   ) as { data: AudiusTrack[] }
 ).data;
 
+/** Keeps tests away from the real ~/.config file. */
+const noOverrides = join(tmpdir(), 'batidj-test-no-overrides', 'overrides.json');
+
 function fakeSources(status = 200): SourceFactory {
   const fetch: FetchLike = async (url) => {
     const first = new URL(url).searchParams.get('offset') === '0';
@@ -61,7 +64,7 @@ const request = {
 
 describe('server', () => {
   it('answers the health check and refuses foreign hosts', async () => {
-    const app = buildServer({ sources: fakeSources() });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources() });
     expect((await app.inject({ url: '/health' })).json()).toEqual({ status: 'ok' });
     const foreign = await app.inject({ url: '/health', headers: { host: 'evil.example' } });
     expect(foreign.statusCode).toBe(403);
@@ -72,12 +75,20 @@ describe('server', () => {
 
   it('lists the available catalogs', async () => {
     expect(
-      (await buildServer({ sources: fakeSources() }).inject({ url: '/api/config' })).json(),
+      (
+        await buildServer({ overridesPath: noOverrides, sources: fakeSources() }).inject({
+          url: '/api/config',
+        })
+      ).json(),
     ).toEqual({
       catalogs: ['audius', 'synthetic'],
       musicDir: null,
     });
-    const withMusic = buildServer({ sources: fakeSources(), musicDir: '/music' });
+    const withMusic = buildServer({
+      overridesPath: noOverrides,
+      sources: fakeSources(),
+      musicDir: '/music',
+    });
     expect((await withMusic.inject({ url: '/api/config' })).json().catalogs).toEqual([
       'audius',
       'local',
@@ -86,7 +97,7 @@ describe('server', () => {
   });
 
   it('returns Audius candidates with stream URLs', async () => {
-    const app = buildServer({ sources: fakeSources() });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources() });
     const res = await app.inject({
       method: 'POST',
       url: '/api/candidates',
@@ -106,7 +117,7 @@ describe('server', () => {
 
   it('serves local candidates through its own stream route', async () => {
     const dir = await musicDir();
-    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources(), musicDir: dir });
     const res = await app.inject({
       method: 'POST',
       url: '/api/candidates',
@@ -124,7 +135,7 @@ describe('server', () => {
   });
 
   it('rejects bad requests and reports failures', async () => {
-    const app = buildServer({ sources: fakeSources() });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources() });
     const bad = await app.inject({
       method: 'POST',
       url: '/api/candidates',
@@ -137,7 +148,7 @@ describe('server', () => {
       payload: { catalogs: ['local'], request },
     });
     expect(noDir.json().error).toContain('BATIDJ_MUSIC_DIR');
-    const down = buildServer({ sources: fakeSources(503) });
+    const down = buildServer({ overridesPath: noOverrides, sources: fakeSources(503) });
     const res = await down.inject({
       method: 'POST',
       url: '/api/candidates',
@@ -149,7 +160,7 @@ describe('server', () => {
 
   it('streams local files with byte ranges', async () => {
     const dir = await musicDir();
-    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources(), musicDir: dir });
     const url = '/api/local/stream?id=local%3Aa.mp3';
     const full = await app.inject({ url });
     expect(full.statusCode).toBe(200);
@@ -166,7 +177,7 @@ describe('server', () => {
 
   it('never serves files outside the music folder or that are not audio', async () => {
     const dir = await musicDir();
-    const app = buildServer({ sources: fakeSources(), musicDir: dir });
+    const app = buildServer({ overridesPath: noOverrides, sources: fakeSources(), musicDir: dir });
     for (const id of [
       'local:../etc/passwd.mp3',
       'local:notes.txt',
@@ -183,9 +194,53 @@ describe('server', () => {
   it('serves the built web app', async () => {
     const dist = await mkdtemp(join(tmpdir(), 'batidj-dist-'));
     await writeFile(join(dist, 'index.html'), '<h1>BatiDJ</h1>');
-    const res = await buildServer({ sources: fakeSources(), webDist: dist }).inject({ url: '/' });
+    const res = await buildServer({
+      overridesPath: noOverrides,
+      sources: fakeSources(),
+      webDist: dist,
+    }).inject({ url: '/' });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('BatiDJ');
+  });
+});
+
+describe('BPM overrides', () => {
+  it('stores corrections and applies them to candidates', async () => {
+    const overridesPath = join(await mkdtemp(join(tmpdir(), 'batidj-ovr-')), 'overrides.json');
+    const app = buildServer({ sources: fakeSources(), overridesPath });
+    const id = `audius:${TECHNO[0]?.id}`;
+    const url = `/api/overrides/${encodeURIComponent(id)}`;
+    expect((await app.inject({ url: '/api/overrides' })).json()).toEqual({});
+
+    const bad = await app.inject({ method: 'PUT', url, payload: { bpm: 999 } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toContain('entre 40 y 250');
+
+    const ok = await app.inject({ method: 'PUT', url, payload: { bpm: 131.5, key: 'E minor' } });
+    expect(ok.json()).toEqual({ id, override: { bpm: 131.5, key: '9A' } });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['audius'], request },
+    });
+    const track = (res.json() as { tracks: { id: string; bpm: unknown }[] }).tracks.find(
+      (t) => t.id === id,
+    );
+    expect(track?.bpm).toMatchObject({ bpm: 131.5, key: '9A', source: 'manual', confidence: 1 });
+
+    const raw = await app.inject({
+      method: 'POST',
+      url: '/api/candidates',
+      payload: { catalogs: ['audius'], request, applyOverrides: false },
+    });
+    const rawTrack = (
+      raw.json() as { tracks: { id: string; bpm: { source: string } }[] }
+    ).tracks.find((t) => t.id === id);
+    expect(rawTrack?.bpm.source).toBe('audius');
+
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(404);
   });
 });
 

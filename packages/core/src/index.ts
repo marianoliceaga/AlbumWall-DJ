@@ -27,6 +27,7 @@ export {
 } from './styles';
 export { bandDeviationPct, idealDeviationPct, pickEffectiveBpm, TEMPO_FACTORS } from './tempo';
 export { formatClock } from './time';
+export { applyOverrides, type BpmOverride, type BpmOverrides } from './overrides';
 export { PROVIDER_POLICIES, type ProviderPolicy } from './providers';
 export {
   crossfadeGains,

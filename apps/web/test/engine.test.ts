@@ -244,4 +244,30 @@ describe('MixPlayer', () => {
     expect(player.snapshot.index).toBe(1);
     expect(decks.some((d) => d.url === 'https://audio/1' && d.playing)).toBe(true);
   });
+
+  it('follows a replanned session without interrupting the current track', async () => {
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'audius'), entry(1, 'audius'), entry(2, 'audius')], 0),
+    );
+    await player.play();
+    await flush();
+    await run(50);
+    player.update(planOf([entry(0, 'audius'), entry(5, 'audius'), entry(6, 'audius')], 0));
+    expect(decks[0]?.url).toBe('https://audio/0');
+    expect(decks[0]?.pos).toBeCloseTo(50, 5);
+    await run(151);
+    expect(player.snapshot.index).toBe(1);
+    expect(decks.some((d) => d.url === 'https://audio/5' && d.playing)).toBe(true);
+  });
+
+  it('reloads when the replanned session changed the current track', async () => {
+    const { player, run, flush, states } = await setup(
+      planOf([entry(0, 'audius'), entry(1, 'audius')], 0),
+    );
+    await player.play();
+    await flush();
+    await run(10);
+    player.update(planOf([entry(7, 'audius'), entry(1, 'audius')], 0));
+    expect(states.at(-1)?.status).toBe('idle');
+  });
 });

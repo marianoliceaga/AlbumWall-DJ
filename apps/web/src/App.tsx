@@ -1,34 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  bpmWindowsFor,
   parseSessionInput,
-  planMix,
   playbackTimeline,
-  sessionCurve,
-  stylesOf,
   toM3U,
   validateSpec,
-  type CandidateTrack,
-  type MixPlan,
   type SessionSpec,
   type SpecError,
-  type TargetCurve,
 } from '@batidj/core';
-import { fetchCandidates, getConfig, type Catalog } from './api';
+import { getConfig, type Catalog } from './api';
+import { MissingBpm } from './components/MissingBpm';
+import { Notices } from './components/Notices';
 import { PlanChart } from './components/PlanChart';
 import { PlanList } from './components/PlanList';
 import { PlayerBar } from './components/PlayerBar';
-import { Notices } from './components/Notices';
 import { SessionForm } from './components/SessionForm';
 import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
-
-interface Session {
-  spec: SessionSpec;
-  plan: MixPlan;
-  curve: TargetCurve;
-  notes: string[];
-}
+import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 0x100000000);
@@ -48,10 +36,9 @@ export function App() {
   const [catalogs, setCatalogs] = useState<Catalog[]>(['audius', 'synthetic']);
   const [serverDown, setServerDown] = useState(false);
   const [errors, setErrors] = useState<SpecError[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | undefined>();
-  const [session, setSession] = useState<Session | undefined>();
   const [playerNotices, setPlayerNotices] = useState<string[]>([]);
+  const live = useSession();
+  const { session } = live;
 
   useEffect(() => {
     getConfig()
@@ -70,42 +57,50 @@ export function App() {
     (text: string) => setPlayerNotices((list) => [text, ...list].slice(0, 5)),
     [],
   );
-  const player = usePlayer(session?.plan, addNotice);
+  const player = usePlayer(session?.plan, session?.id ?? 0, addNotice);
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
+  const started = player.state.status === 'playing' || player.state.status === 'paused';
+  /** Last entry that has started; everything up to it stays when replanning. */
+  const keep = started ? player.state.index : -1;
 
-  const generate = async (seed?: number) => {
+  /** The form as a validated spec, or undefined after showing its errors. */
+  const specFromForm = (seed: number): SessionSpec | undefined => {
     const { input, errors: formErrors } = toSessionInput(form);
-    const parsed = parseSessionInput(input, { seed: seed ?? randomSeed() });
-    const allErrors = [
-      ...formErrors,
-      ...(parsed.ok ? validateSpec(parsed.value).errors : parsed.errors),
-    ];
-    setErrors(allErrors);
-    if (!parsed.ok || allErrors.length > 0) return;
-    const spec = parsed.value;
-
-    setBusy(true);
-    setFailure(undefined);
-    try {
-      const windows = bpmWindowsFor(spec);
-      const { tracks, notes } = await fetchCandidates(form.catalogs, {
-        styles: stylesOf(spec),
-        ...(windows ? { bpmWindows: windows } : {}),
-        allowHalfDouble: spec.allowHalfDouble,
-      });
-      const plan = planMix(spec, tracks as CandidateTrack[]);
-      setPlayerNotices([]);
-      setSession({ spec, plan, curve: sessionCurve(spec, tracks), notes });
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
+    const parsed = parseSessionInput(input, { seed });
+    const all = [...formErrors, ...(parsed.ok ? validateSpec(parsed.value).errors : parsed.errors)];
+    setErrors(all);
+    return parsed.ok && all.length === 0 ? parsed.value : undefined;
   };
+
+  const generate = () => {
+    const spec = specFromForm(randomSeed());
+    if (!spec) return;
+    setPlayerNotices([]);
+    void live.generate(spec, form.catalogs);
+  };
+
+  const apply = () => {
+    if (!session) return;
+    const spec = specFromForm(session.spec.seed);
+    if (spec) void live.apply(spec, form.catalogs, keep);
+  };
+
+  // Continuous sessions grow while they play.
+  const { plan } = session ?? {};
+  const nearEnd =
+    plan?.infinite && started && player.state.sessionSec > plan.durationSec - EXTEND_WHEN_LEFT_SEC;
+  useEffect(() => {
+    if (nearEnd) live.extend();
+    // live.extend is recreated on each render; the trigger is reaching the end of the horizon.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearEnd]);
 
   const totalSec = timeline.length > 0 ? (timeline[timeline.length - 1]?.endSec ?? 0) : 0;
   const hasAudius = timeline.some((i) => i.entry.track.provider === 'audius');
   const active = player.state.status === 'idle' ? undefined : player.state.index;
+  const pinnedCount = session?.plan.entries.filter((e) => e.pinned).length ?? 0;
+  const missing = useMemo(() => session?.pool.filter((t) => !t.bpm) ?? [], [session]);
+  const busy = live.busy !== undefined;
 
   return (
     <div className="app">
@@ -119,7 +114,7 @@ export function App() {
           tone="warning"
           title="Sin servidor"
           items={[
-            'No hay conexión con el servidor de BatiDJ: solo está disponible el catálogo sintético. Arráncalo con «pnpm dev».',
+            'No hay conexión con el servidor de BatiDJ: solo está disponible el catálogo sintético. Arráncalo con «pnpm start» o «pnpm dev».',
           ]}
         />
       )}
@@ -128,17 +123,28 @@ export function App() {
         <SessionForm
           form={form}
           onChange={setForm}
-          onSubmit={() => void generate()}
+          onSubmit={generate}
           errors={errors}
           availableCatalogs={catalogs}
           busy={busy}
+          {...(session
+            ? {
+                onApply: apply,
+                applyLabel: started ? 'Aplicar cambios desde la pista actual' : 'Aplicar cambios',
+              }
+            : {})}
         />
 
         <div className="results">
-          {failure && (
-            <Notices tone="warning" title="No se pudo generar la sesión" items={[failure]} />
+          {live.busy && (
+            <p className="status-line" role="status">
+              {live.busy}
+            </p>
           )}
-          {!session && !failure && (
+          {live.failure && (
+            <Notices tone="warning" title="No se pudo completar" items={[live.failure]} />
+          )}
+          {!session && !live.failure && (
             <div className="card empty">
               <h2>Tu sesión aparecerá aquí</h2>
               <p className="muted">
@@ -153,17 +159,22 @@ export function App() {
               <div className="card">
                 <div className="session-head">
                   <h2>
-                    {timeline.length} pistas · semilla {session.plan.seed}
+                    {timeline.length} pistas
+                    {pinnedCount > 0 && ` · ${pinnedCount} fijadas`}
+                    {session.vetoed.length > 0 && ` · ${session.vetoed.length} quitadas`}
+                    <span className="muted small"> · semilla {session.plan.seed}</span>
                   </h2>
                   <div className="actions">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => void generate()}
-                      disabled={busy}
-                    >
-                      Otra versión
-                    </button>
+                    {session.vetoed.length > 0 && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => void live.clearVetoes(keep)}
+                        disabled={busy}
+                      >
+                        Recuperar quitadas
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="secondary"
@@ -197,27 +208,47 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                <PlanChart
-                  plan={session.plan}
-                  timeline={timeline}
-                  curve={session.curve}
-                  {...(session.spec.segments ? { segments: session.spec.segments } : {})}
-                  {...(active !== undefined
-                    ? { playheadSec: player.state.sessionSec, activeIndex: active }
-                    : {})}
-                  onSelect={(index) => player.play(index)}
-                />
+                {timeline.length === 0 ? (
+                  <p className="muted">
+                    No se ha encontrado ninguna pista que encaje. Prueba con otros estilos, un rango
+                    de BPM más amplio u otra fuente.
+                  </p>
+                ) : (
+                  <PlanChart
+                    plan={session.plan}
+                    timeline={timeline}
+                    curve={session.curve}
+                    {...(session.spec.segments ? { segments: session.spec.segments } : {})}
+                    {...(active !== undefined
+                      ? { playheadSec: player.state.sessionSec, activeIndex: active }
+                      : {})}
+                    onSelect={(index) => player.play(index)}
+                  />
+                )}
               </div>
               <Notices
                 tone="warning"
                 title="Avisos"
                 items={[...playerNotices, ...session.plan.warnings.map((w) => w.message)]}
               />
-              <PlanList
-                timeline={timeline}
-                {...(active !== undefined ? { activeIndex: active } : {})}
-                playing={player.state.status === 'playing'}
-                onPlay={(index) => player.play(index)}
+              {timeline.length > 0 && (
+                <PlanList
+                  timeline={timeline}
+                  {...(active !== undefined ? { activeIndex: active } : {})}
+                  keep={keep}
+                  playing={player.state.status === 'playing'}
+                  busy={busy}
+                  onPlay={(index) => player.play(index)}
+                  onTogglePin={live.togglePin}
+                  onSwap={(index) => void live.swap(index, keep)}
+                  onVeto={(index) => void live.veto(index, keep)}
+                  onSetBpm={(id, bpm, key) => void live.setBpm(id, bpm, key, keep)}
+                  onClearBpm={(id) => void live.clearBpm(id, keep)}
+                />
+              )}
+              <MissingBpm
+                tracks={missing}
+                onSetBpm={(id, bpm, key) => void live.setBpm(id, bpm, key, keep)}
               />
               <Notices title="Fuentes" items={session.notes} />
               {hasAudius && (
@@ -234,7 +265,7 @@ export function App() {
         </div>
       </main>
 
-      {session && (
+      {session && timeline.length > 0 && (
         <PlayerBar
           state={player.state}
           timeline={timeline}

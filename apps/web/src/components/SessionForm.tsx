@@ -36,9 +36,21 @@ interface Props {
   errors: SpecError[];
   availableCatalogs: Catalog[];
   busy: boolean;
+  /** Present once a session exists: applies the form to what has not played yet. */
+  onApply?: () => void;
+  applyLabel?: string;
 }
 
-export function SessionForm({ form, onChange, onSubmit, errors, availableCatalogs, busy }: Props) {
+export function SessionForm({
+  form,
+  onChange,
+  onSubmit,
+  errors,
+  availableCatalogs,
+  busy,
+  onApply,
+  applyLabel,
+}: Props) {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     onChange({ ...form, [key]: value });
   const fieldErrors = (field: SpecField) => errorsFor(errors, field);
@@ -237,9 +249,29 @@ export function SessionForm({ form, onChange, onSubmit, errors, availableCatalog
       </details>
 
       <FieldErrors errors={[...general, ...fieldErrors('styles'), ...fieldErrors('shape')]} />
-      <button type="submit" className="primary" disabled={busy || form.catalogs.length === 0}>
-        {busy ? 'Buscando pistas…' : 'Generar sesión'}
+      {onApply && (
+        <button
+          type="button"
+          className="primary"
+          onClick={onApply}
+          disabled={busy || form.catalogs.length === 0}
+        >
+          {applyLabel ?? 'Aplicar cambios'}
+        </button>
+      )}
+      <button
+        type="submit"
+        className={onApply ? 'secondary' : 'primary'}
+        disabled={busy || form.catalogs.length === 0}
+      >
+        {onApply ? 'Generar una sesión nueva' : 'Generar sesión'}
       </button>
+      {onApply && (
+        <p className="hint">
+          «Aplicar cambios» conserva lo que ya ha sonado y las pistas fijadas; «Generar una sesión
+          nueva» empieza de cero.
+        </p>
+      )}
     </form>
   );
 }

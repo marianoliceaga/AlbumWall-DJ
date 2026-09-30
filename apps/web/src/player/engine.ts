@@ -85,6 +85,24 @@ export class MixPlayer {
     this.emit({ status: 'idle', index: 0, sessionSec: this.items[0]?.startSec ?? 0 });
   }
 
+  /**
+   * Swaps in a replanned version of the same session without interrupting what is sounding: the
+   * current (and outgoing) entries keep playing and the next transitions follow the new plan. If the
+   * current entry is no longer at the same position, the new plan is loaded from scratch.
+   */
+  update(plan: MixPlan): void {
+    const items = playbackTimeline(plan);
+    const same = (active: Active | undefined) =>
+      !active || items[active.item.index]?.entry.track.id === active.item.entry.track.id;
+    if (!same(this.current) || !same(this.outgoing)) {
+      this.load(plan);
+      return;
+    }
+    this.items = items;
+    if (this.current)
+      this.current = { ...this.current, item: items[this.current.item.index] as TimelineItem };
+  }
+
   /** Starts at `index` (default: the beginning), or resumes when paused and no index is given. */
   async play(index?: number): Promise<void> {
     if (index === undefined && this.state.status === 'paused') {

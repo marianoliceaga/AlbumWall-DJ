@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
-import { generateSyntheticCatalog, type CandidateTrack } from '@batidj/core';
+import { applyOverrides, generateSyntheticCatalog, type CandidateTrack } from '@batidj/core';
 import {
   createSources,
+  defaultOverridesPath,
   HttpError,
+  OverrideStore,
+  parseOverride,
   type CandidateRequest,
   type SourceFactory,
 } from '@batidj/sources';
@@ -18,6 +21,8 @@ export interface ServerOptions extends FastifyServerOptions {
   /** Built web app to serve at "/" (apps/web/dist). */
   webDist?: string;
   useCache?: boolean;
+  /** Manual BPM corrections file (default `~/.config/batidj/overrides.json`). */
+  overridesPath?: string;
 }
 
 /** Only requests addressed to the loopback interface are answered (guards against DNS rebinding). */
@@ -25,6 +30,8 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
 
 const candidatesBody = z.object({
   catalogs: z.array(z.enum(['audius', 'local', 'synthetic'])).min(1),
+  /** False returns the sources' own BPM (the web app applies corrections itself, so it can undo them). */
+  applyOverrides: z.boolean().optional(),
   request: z.object({
     styles: z.array(z.string()),
     bpmWindows: z.array(z.object({ min: z.number(), max: z.number() })).optional(),
@@ -38,9 +45,12 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     sources = createSources(),
     webDist,
     useCache = true,
+    overridesPath = defaultOverridesPath(),
     ...fastifyOptions
   } = options;
   const app = Fastify(fastifyOptions);
+  let storePromise: Promise<OverrideStore> | undefined;
+  const overrides = () => (storePromise ??= OverrideStore.open(overridesPath));
 
   app.addHook('onRequest', async (request, reply) => {
     if (!LOCAL_HOST.test(request.headers.host ?? '')) {
@@ -58,7 +68,11 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
   app.post('/api/candidates', async (request, reply) => {
     const parsed = candidatesBody.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Petición no válida.' });
-    const { catalogs, request: candidateRequest } = parsed.data;
+    const {
+      catalogs,
+      request: candidateRequest,
+      applyOverrides: withOverrides = true,
+    } = parsed.data;
     const tracks: CandidateTrack[] = [];
     const notes: string[] = [];
     try {
@@ -95,7 +109,27 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
       }
       throw error;
     }
-    return { tracks, notes };
+    return {
+      tracks: withOverrides ? applyOverrides(tracks, (await overrides()).all()) : tracks,
+      notes,
+    };
+  });
+
+  app.get('/api/overrides', async () => (await overrides()).all());
+
+  app.put('/api/overrides/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { bpm?: unknown; key?: unknown };
+    const override = parseOverride(body.bpm, body.key);
+    if (typeof override === 'string') return reply.code(400).send({ error: override });
+    await (await overrides()).set(id, override);
+    return { id, override };
+  });
+
+  app.delete('/api/overrides/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const removed = await (await overrides()).delete(id);
+    return reply.code(removed ? 204 : 404).send();
   });
 
   app.get('/api/local/stream', async (request, reply) => {

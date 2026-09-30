@@ -1,4 +1,5 @@
 import {
+  applyOverrides,
   formatSpecError,
   generateSyntheticCatalog,
   parseSessionInput,
@@ -113,7 +114,8 @@ export async function runPlan(options: PlanOptions, io: CliIo): Promise<number> 
   const loaded = await loadPool(spec, catalogs, options, io);
   if (typeof loaded === 'number') return loaded;
 
-  const plan = planMix(spec, loaded.tracks);
+  const overrides = (await io.openOverrides()).all();
+  const plan = planMix(spec, applyOverrides(loaded.tracks, overrides));
   if (input.shape !== undefined && spec.segments) {
     const ignored: PlanWarning = {
       code: 'ignored-option',

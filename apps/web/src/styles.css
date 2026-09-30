@@ -715,3 +715,102 @@ button.round {
 .player-meta {
   text-align: right;
 }
+
+/* Phase 4: live changes */
+
+.status-line {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.row-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.row-actions .icon-button {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.icon-button[aria-pressed='true'] {
+  background: var(--surface-2);
+  border-color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.plan-list tr.played td {
+  color: var(--text-muted);
+}
+
+.plan-list tr.played img {
+  opacity: 0.6;
+}
+
+.pin-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--text-secondary);
+  color: var(--text-secondary);
+  vertical-align: 1px;
+}
+
+.bpm-button {
+  font-variant-numeric: tabular-nums;
+  text-decoration-style: dotted;
+}
+
+.bpm-editor {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.small-button {
+  padding: 3px 8px;
+  font-size: 0.8rem;
+}
+
+.plan-chart .marker.pinned {
+  stroke: var(--text-primary);
+}
+
+.missing-bpm summary {
+  cursor: pointer;
+  list-style: revert;
+}
+
+.missing-bpm summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.missing-bpm ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+.missing-bpm li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--grid);
+  padding-bottom: 6px;
+}
+
+.plan-list tr.active .cover-placeholder {
+  background: var(--grid);
+}

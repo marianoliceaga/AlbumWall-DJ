@@ -2,6 +2,7 @@ import { buildTargetCurve } from '../curve';
 import { entrySlotEnd } from '../playback';
 import { validateSpec } from '../spec/validate';
 import { normalizeStyle } from '../styles';
+import { idealDeviationPct } from '../tempo';
 import { formatClock } from '../time';
 import type {
   CandidateTrack,
@@ -18,8 +19,8 @@ import {
   TRIMMED_BOUNDARY_TOLERANCE_SEC,
   type PlannerOptions,
 } from './options';
-import { baseLevel, relaxationSteps } from './relax';
-import { LevelSearch, type SearchResult } from './search';
+import { baseLevel, relaxationSteps, type RelaxationLevel } from './relax';
+import { LevelSearch, type SearchResult, type SearchSetup } from './search';
 
 export const DEFAULT_BEAM_WIDTH = 8;
 export const DEFAULT_CHILDREN_PER_STATE = 12;
@@ -65,6 +66,45 @@ export function sessionCurve(
   });
 }
 
+/** Gaps shorter than this before an anchor are not worth a search: the anchor just moves up. */
+const MIN_ANCHOR_GAP_SEC = 30;
+
+/**
+ * Plans around anchors: fills the gap up to each anchor's start time, places the anchor right after
+ * (re-targeted for its new position) and finally plans the rest. Only the last stretch decides
+ * whether the plan is stuck; the gaps before anchors are best effort.
+ */
+function searchAround(
+  setup: SearchSetup,
+  level: RelaxationLevel,
+  anchors: readonly PlanEntry[],
+): SearchResult {
+  const { curve, spec } = setup;
+  let prefix = [...setup.prefix];
+  const endOfPrefix = () => {
+    const last = prefix[prefix.length - 1];
+    return last ? entrySlotEnd(last, spec.crossfadeSec) : 0;
+  };
+  for (const anchor of anchors) {
+    if (anchor.startSec - endOfPrefix() >= MIN_ANCHOR_GAP_SEC) {
+      prefix = new LevelSearch({ ...setup, prefix, stopAtSec: anchor.startSec }, level).run()
+        .entries;
+    }
+    const startSec = endOfPrefix();
+    const slot = anchor.cueOutSec - anchor.cueInSec - spec.crossfadeSec;
+    const mid = Math.min(startSec + slot / 2, curve.durationSec - 1e-6);
+    const target = curve.at(mid);
+    prefix.push({
+      ...anchor,
+      startSec,
+      segmentIndex: curve.segmentAt(mid),
+      targetBpm: Math.round(target.ideal * 100) / 100,
+      deviationPct: Math.round(idealDeviationPct(anchor.effectiveBpm, target) * 100) / 100,
+    });
+  }
+  return new LevelSearch({ ...setup, prefix }, level).run();
+}
+
 /**
  * Builds a session plan from a validated spec and a candidate pool. Never throws on scarce or
  * unsuitable candidates: it relaxes constraints step by step and reports what it did in
@@ -80,7 +120,8 @@ export function planMix(
     throw new Error(`Invalid spec: ${validation.errors.map((e) => e.message).join(' ')}`);
   }
   const warnings: PlanWarning[] = [...validation.warnings];
-  const excluded = new Set(options.excludeIds ?? []);
+  const anchors = [...(options.anchors ?? [])].sort((a, b) => a.startSec - b.startSec);
+  const excluded = new Set([...(options.excludeIds ?? []), ...anchors.map((a) => a.track.id)]);
   const available = pool.filter((t) => !excluded.has(t.id));
   const usable = available.filter((t) => t.bpm !== undefined);
   const missing = available.length - usable.length;
@@ -109,13 +150,14 @@ export function planMix(
     childrenPerState: options.childrenPerState ?? DEFAULT_CHILDREN_PER_STATE,
   };
 
+  const search = (level: RelaxationLevel): SearchResult => searchAround(setup, level, anchors);
   const relaxations: string[] = [];
-  let result: SearchResult = new LevelSearch(setup, baseLevel(spec)).run();
+  let result: SearchResult = search(baseLevel(spec));
   for (const step of relaxationSteps(spec)) {
     if (!result.stuck) break;
     relaxations.push(step.id);
     warnings.push({ code: 'relaxed', message: step.message });
-    result = new LevelSearch(setup, step.level).run();
+    result = search(step.level);
   }
 
   const segments = summarize(result.entries, curve, spec.crossfadeSec);
@@ -152,16 +194,84 @@ export function planMix(
   };
 }
 
+/** What the user did to the upcoming tracks: vetoes, and which tracks must stay. */
+export interface LiveChanges extends Omit<PlannerOptions, 'prefix' | 'anchors'> {
+  /** Extra future entries to keep in place besides the pinned ones (e.g. all but a swapped one). */
+  keepIds?: readonly string[];
+}
+
 /**
- * Plans again from `fromSec`, keeping every entry that has already started (played or playing).
+ * Plans again after entry `keepThroughIndex` (inclusive; -1 keeps nothing): what has played or is
+ * playing stays, pinned future entries (and `keepIds`) stay as anchors, everything else is planned
+ * anew with the given spec, which may have changed.
+ */
+export function replanAfter(
+  spec: SessionSpec,
+  pool: readonly CandidateTrack[],
+  previous: MixPlan,
+  keepThroughIndex: number,
+  changes: LiveChanges = {},
+): MixPlan {
+  const { keepIds, ...options } = changes;
+  const keep = new Set(keepIds ?? []);
+  const vetoed = new Set(options.excludeIds ?? []);
+  const prefix = previous.entries.slice(0, keepThroughIndex + 1);
+  const anchors = previous.entries
+    .slice(keepThroughIndex + 1)
+    .filter((e) => (e.pinned || keep.has(e.track.id)) && !vetoed.has(e.track.id));
+  return planMix(spec, pool, { ...options, prefix, anchors });
+}
+
+/**
+ * Plans again from `fromSec`, keeping every entry that has already started (played or playing)
+ * and the pinned ones.
  */
 export function replanMix(
   spec: SessionSpec,
   pool: readonly CandidateTrack[],
   previous: MixPlan,
   fromSec: number,
-  options: Omit<PlannerOptions, 'prefix'> = {},
+  changes: LiveChanges = {},
 ): MixPlan {
-  const prefix = previous.entries.filter((e) => e.startSec < fromSec);
-  return planMix(spec, pool, { ...options, prefix });
+  const started = previous.entries.filter((e) => e.startSec < fromSec).length;
+  return replanAfter(spec, pool, previous, started - 1, changes);
+}
+
+/**
+ * Replaces one upcoming entry with a similar track: every other upcoming entry stays where it is and
+ * the planner fills the gap, so the replacement fits the same time and tempo.
+ */
+export function swapEntry(
+  spec: SessionSpec,
+  pool: readonly CandidateTrack[],
+  previous: MixPlan,
+  index: number,
+  keepThroughIndex: number,
+  changes: LiveChanges = {},
+): MixPlan {
+  const target = previous.entries[index];
+  if (!target || index <= keepThroughIndex) return previous;
+  const others = previous.entries
+    .slice(keepThroughIndex + 1)
+    .filter((_, i) => i + keepThroughIndex + 1 !== index);
+  return replanAfter(spec, pool, previous, keepThroughIndex, {
+    ...changes,
+    excludeIds: [...(changes.excludeIds ?? []), target.track.id],
+    keepIds: [...(changes.keepIds ?? []), ...others.map((e) => e.track.id)],
+  });
+}
+
+/** Continuous sessions: plans `moreSec` further, keeping everything already planned. */
+export function extendPlan(
+  spec: SessionSpec,
+  pool: readonly CandidateTrack[],
+  previous: MixPlan,
+  moreSec: number,
+  changes: Omit<LiveChanges, 'keepIds' | 'horizonSec'> = {},
+): MixPlan {
+  return planMix(spec, pool, {
+    ...changes,
+    prefix: previous.entries,
+    horizonSec: previous.durationSec + moreSec,
+  });
 }

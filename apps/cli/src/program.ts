@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { processIo, type CliIo } from './io';
+import { runBpm, type BpmOptions } from './bpm-command';
 import { runPlan, type PlanOptions } from './plan-command';
 
 const NOT_IMPLEMENTED = 'Aún no implementado: llega en la fase';
@@ -33,6 +34,21 @@ export function buildProgram(io: CliIo = processIo): Command {
     .option('--json', 'salida en JSON')
     .action(async (options: PlanOptions) => {
       io.setExitCode(await runPlan(options, io));
+    });
+
+  program
+    .command('bpm')
+    .description('Corrige a mano el BPM (y la tonalidad) de una pista; vale para la CLI y la web.')
+    .argument(
+      '[pista]',
+      'id de la pista, p. ej. audius:Ea93r o local:Techno/tema.mp3 (ver plan --json)',
+    )
+    .argument('[bpm]', 'BPM correcto')
+    .option('--key <tonalidad>', 'tonalidad: Camelot (8A), Open Key (1m) o nombre (A minor)')
+    .option('--clear', 'borra la corrección de esa pista')
+    .option('--list', 'muestra todas las correcciones')
+    .action(async (trackId: string | undefined, bpm: string | undefined, options: BpmOptions) => {
+      io.setExitCode(await runBpm(trackId, bpm, options, io));
     });
 
   program

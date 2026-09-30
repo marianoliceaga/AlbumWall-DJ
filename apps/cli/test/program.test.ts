@@ -8,6 +8,7 @@ import {
   AudiusProvider,
   HttpClient,
   LocalLibraryProvider,
+  OverrideStore,
   type AudiusTrack,
   type FetchLike,
   type LocalTrackMetadata,
@@ -89,8 +90,11 @@ async function run(
   {
     sources = fakeSources(),
     env = {},
-  }: { sources?: SourceFactory; env?: Record<string, string> } = {},
+    overridesPath,
+  }: { sources?: SourceFactory; env?: Record<string, string>; overridesPath?: string } = {},
 ): Promise<Run> {
+  const store =
+    overridesPath ?? join(await mkdtemp(join(tmpdir(), 'batidj-cli-ovr-')), 'overrides.json');
   const result: Run = { stdout: '', stderr: '', exitCode: undefined };
   const io: CliIo = {
     out: (s) => (result.stdout += s),
@@ -104,6 +108,7 @@ async function run(
     setExitCode: (code) => (result.exitCode = code),
     env,
     sources,
+    openOverrides: () => OverrideStore.open(store),
   };
   const program = buildProgram(io).exitOverride();
   for (const sub of program.commands) sub.exitOverride();
@@ -350,5 +355,47 @@ describe('batidj CLI', () => {
     const { error, stderr } = await run(['play']);
     expect(error?.exitCode).toBe(2);
     expect(stderr).toContain('fase 3');
+  });
+
+  it('sets, lists, applies and clears BPM corrections', async () => {
+    const overridesPath = join(await mkdtemp(join(tmpdir(), 'batidj-cli-bpm-')), 'overrides.json');
+    const opts = { overridesPath };
+    expect((await run(['bpm', '--list'], {}, opts)).stdout).toBe('No hay correcciones de BPM.\n');
+    const bad = await run(['bpm', 'syn:techno:1', '400'], {}, opts);
+    expect(bad.exitCode).toBe(1);
+    expect(bad.stderr).toContain('entre 40 y 250');
+    const set = await run(['bpm', 'syn:techno:1', '205', '--key', 'A minor'], {}, opts);
+    expect(set.stdout).toBe('Guardado: syn:techno:1 → 205 BPM (8A)\n');
+    expect((await run(['bpm'], {}, opts)).stdout).toBe('syn:techno:1  205 BPM  8A\n');
+
+    // Only the corrected track can fit 200–210 BPM.
+    const plan = await run(
+      [
+        'plan',
+        '--styles',
+        'techno',
+        '--bpm',
+        '200-210',
+        '--duration',
+        '8m',
+        '--catalog',
+        'synthetic',
+        '--json',
+        '--seed',
+        '1',
+      ],
+      {},
+      opts,
+    );
+    const data = JSON.parse(plan.stdout) as {
+      plan: { entries: { track: { id: string; bpm: { source: string } } }[] };
+    };
+    const corrected = data.plan.entries.find((e) => e.track.id === 'syn:techno:1');
+    expect(corrected?.track.bpm.source).toBe('manual');
+
+    expect((await run(['bpm', 'syn:techno:1', '--clear'], {}, opts)).stdout).toBe(
+      'Corrección borrada: syn:techno:1\n',
+    );
+    expect((await run(['bpm', '--list'], {}, opts)).stdout).toBe('No hay correcciones de BPM.\n');
   });
 });

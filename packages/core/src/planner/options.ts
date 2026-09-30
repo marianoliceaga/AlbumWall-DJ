@@ -48,4 +48,10 @@ export interface PlannerOptions {
   prefix?: readonly PlanEntry[];
   /** Tracks the user vetoed. */
   excludeIds?: readonly string[];
+  /**
+   * Future entries that must stay in the plan, in order and as close as possible to their start
+   * times (pinned tracks, or every other track when swapping one). The gaps before them are planned
+   * around them.
+   */
+  anchors?: readonly PlanEntry[];
 }

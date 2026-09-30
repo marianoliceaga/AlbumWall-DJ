@@ -28,3 +28,10 @@ export type {
   ProgressListener,
   ProviderResult,
 } from './provider';
+export {
+  defaultOverridesPath,
+  MAX_OVERRIDE_BPM,
+  MIN_OVERRIDE_BPM,
+  OverrideStore,
+  parseOverride,
+} from './overrides';

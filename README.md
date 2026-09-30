@@ -10,8 +10,8 @@ plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gr
 
 ## Estado
 
-**Fase 3 completada:** interfaz web que genera la sesión, la dibuja y la reproduce con fundidos. La CLI sigue
-disponible para generar planes.
+**Fase 4 completada:** la sesión se puede cambiar mientras suena (fijar, quitar o cambiar pistas, aplicar cambios
+de BPM o tramos) y el BPM se puede corregir a mano. Queda como opcional la fase 5 (análisis del audio).
 
 | Fase | Contenido                                                               | Estado    |
 | ---- | ----------------------------------------------------------------------- | --------- |
@@ -19,7 +19,7 @@ disponible para generar planes.
 | 1    | Parser, curva objetivo, planificador, catálogo sintético, `batidj plan` | ✅        |
 | 2    | Fuentes reales: Audius y archivos locales, con caché                    | ✅        |
 | 3    | Web: formulario, gráfica y reproducción con fundidos                    | ✅        |
-| 4    | Replanificación en vivo, overrides de BPM, pulido                       | Pendiente |
+| 4    | Replanificación en vivo, overrides de BPM, pulido                       | ✅        |
 | 5    | (Opcional) Análisis local de BPM                                        | Pendiente |
 
 ## Web
@@ -33,6 +33,16 @@ BATIDJ_MUSIC_DIR=~/Música pnpm start     # compila la web y la sirve en http://
 pulsa «Generar sesión» y luego «Reproducir». Las pistas se encadenan con fundidos (8 s por defecto, ajustable en
 «Ajustes avanzados»). En la gráfica o en la lista puedes pulsar una pista para empezar desde ella, y exportar la
 sesión en JSON o como lista M3U.
+
+Mientras suena, sin cortar la pista actual:
+
+- **Fijar** una pista la conserva en su sitio pase lo que pase.
+- **Otra** la cambia por una parecida (mismo hueco, tempo similar) sin tocar el resto.
+- **Quitar** la veta y replanifica lo que viene (salvo lo fijado). «Recuperar quitadas» deshace los vetos.
+- **Aplicar cambios** usa lo que haya en el formulario (estilos, BPM, tramos, fuentes) para lo que queda por sonar.
+- Pulsa el **BPM** de una pista para corregirlo (y su tonalidad); las pistas sin BPM aparecen en su propio panel.
+  Las correcciones se guardan en `~/.config/batidj/overrides.json` y valen también para la CLI.
+- Con duración `inf`, la sesión se amplía sola una hora más cuando quedan 15 minutos.
 
 ## Línea de comandos
 
@@ -69,6 +79,14 @@ Gramática de `--plan`: tramos `duración@BPM` separados por comas. BPM fijo (`1
 | `--no-cache`    | No usar la caché de búsquedas y etiquetas (`~/.cache/batidj`)                    |
 | `--json`        | Salida en JSON                                                                   |
 
+Correcciones de BPM desde la terminal (el id de cada pista sale en `--json`):
+
+```sh
+pnpm -s batidj bpm audius:Ea93r 128 --key 8A    # corregir
+pnpm -s batidj bpm --list                       # ver todas
+pnpm -s batidj bpm audius:Ea93r --clear         # borrar
+```
+
 Si no hay pistas suficientes, el plan se relaja por pasos (tolerancia, mitad/doble tempo, estilos vecinos, repetir
 artista antes) y lo avisa. Ejemplo de fichero:
 
@@ -82,7 +100,7 @@ trim: 45s
 
 En tu carpeta de música, BatiDJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
 rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Las pistas sin
-BPM se ignoran de momento.
+BPM no se planifican hasta que les pongas uno (en la web o con `batidj bpm`).
 
 La música de Audius es de sus artistas: BatiDJ muestra el nombre y, con `--json`, el enlace a cada pista.
 

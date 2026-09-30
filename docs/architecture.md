@@ -197,9 +197,9 @@ Implementado en `packages/core/src/planner/` (fase 1).
    siguiente escalón acumulado: tolerancia 5 % → 8 %, mitad/doble tempo, estilos vecinos, hueco de artista 2. Cada
    escalón genera un aviso `relaxed`. Si aun así no alcanza, se devuelve el plan parcial con un aviso `incomplete`;
    nunca una excepción. Las relajaciones son globales, no por tramo.
-9. **Replanificación:** `replanMix(spec, pool, plan, fromSec)` conserva las entradas que ya han empezado y planifica
-   el resto; admite `excludeIds` (vetos). Mide unos 10–20 ms con 400 candidatos (objetivo: < 1 s). Las pistas
-   fijadas (`pinned`) llegan en la fase 4.
+9. **Replanificación:** `replanAfter` / `replanMix` conservan las entradas que ya han empezado, respetan las fijadas
+   como anclas y planifican el resto; admiten `excludeIds` (vetos). Unos 10–20 ms con 400 candidatos (objetivo:
+   < 1 s). Ver «Cambios en directo».
 10. **Pistas sin BPM:** se dejan fuera con un aviso `missing-bpm`, también en el modo «solo estilos». Admitirlas con
     penalización (como sugiere `PROMPT.md`) se decidirá en la fase 2, cuando existan en datos reales.
 
@@ -295,6 +295,32 @@ objetivo frente a BPM de las pistas (con cruceta, tooltip, teclado y clic para r
 del plan, barra de reproducción fija, avisos y fuentes. Colores de la paleta de referencia de visualización,
 validados en claro y en oscuro; sin desbordamiento horizontal a 390 px.
 
+### Cambios en directo (fase 4)
+
+Todo se replanifica en el navegador con el núcleo, conservando las entradas que ya han empezado (`keep` = la que
+suena; −1 si no suena nada):
+
+| Acción          | Función de `core` | Qué cambia                                                                            |
+| --------------- | ----------------- | ------------------------------------------------------------------------------------- |
+| Fijar / soltar  | —                 | Marca `pinned`; las fijadas se conservan como **anclas** en cualquier replanificación |
+| Quitar          | `replanAfter`     | Veta la pista y replanifica lo que viene (menos lo fijado)                            |
+| Otra parecida   | `swapEntry`       | Veta la pista y ancla **todas** las demás: el planificador solo rellena ese hueco     |
+| Aplicar cambios | `replanAfter`     | Nueva especificación (y nuevas candidatas, que se suman al pool) para lo que viene    |
+| Corregir BPM    | `applyOverrides`  | Guarda la corrección y replanifica con ella                                           |
+| Sesión continua | `extendPlan`      | A 15 min del final del horizonte, planifica otra hora más                             |
+
+**Anclas:** `planMix` recibe `anchors` (entradas futuras que deben quedarse). Planifica el hueco hasta cada ancla
+con `stopAtSec` (la búsqueda termina en ese instante, tratado como frontera), coloca el ancla recalculando su tramo
+y su BPM objetivo, y sigue. Solo el último tramo decide si hay que relajar.
+
+**Reproductor:** `MixPlayer.update(plan)` cambia el plan sin cortar la pista que suena (si su posición no cambió);
+las transiciones siguientes ya usan el plan nuevo.
+
+**Correcciones de BPM:** se guardan en `$XDG_CONFIG_HOME/batidj/overrides.json` (o `~/.config/…`), compartido por
+la web (`GET/PUT/DELETE /api/overrides`) y la CLI (`batidj bpm`). La web pide las candidatas con sus BPM originales
+(`applyOverrides: false`) y aplica las correcciones ella misma, para poder deshacerlas sin volver a buscar. Las
+pistas sin BPM aparecen en un panel donde se les puede poner uno.
+
 ### Exportación
 
 JSON (especificación + plan) y M3U extendido con la URL de audio de cada pista (Audius o el servidor local).
@@ -349,6 +375,8 @@ Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
 | D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan              |
 | D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores             |
 | D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                   |
+| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo             |
+| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                             |
 
 ## Riesgos y preguntas abiertas
 

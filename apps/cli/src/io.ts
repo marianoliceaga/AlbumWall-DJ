@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { createSources, type SourceFactory } from '@batidj/sources';
+import { createSources, OverrideStore, type SourceFactory } from '@batidj/sources';
 
 export type { SourceFactory };
 
@@ -12,6 +12,8 @@ export interface CliIo {
   setExitCode(code: number): void;
   env: Record<string, string | undefined>;
   sources: SourceFactory;
+  /** Manual BPM corrections (shared with the web app). */
+  openOverrides(): Promise<OverrideStore>;
 }
 
 export const processIo: CliIo = {
@@ -24,4 +26,5 @@ export const processIo: CliIo = {
   },
   env: process.env,
   sources: createSources(),
+  openOverrides: () => OverrideStore.open(),
 };

@@ -216,10 +216,10 @@ export function PlanChart({
         {timeline.map((item) => (
           <circle
             key={item.index}
-            className={`marker series-1${item.index === activeIndex ? ' active' : ''}`}
+            className={`marker series-1${item.index === activeIndex ? ' active' : ''}${item.entry.pinned ? ' pinned' : ''}`}
             cx={x(item.startSec)}
             cy={y(item.entry.effectiveBpm)}
-            r={item.index === activeIndex ? 5 : 4}
+            r={item.index === activeIndex || item.entry.pinned ? 5 : 4}
           />
         ))}
 

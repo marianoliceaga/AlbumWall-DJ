@@ -7,14 +7,20 @@ const IDLE: PlayerState = { status: 'idle', index: 0, sessionSec: 0 };
 
 /**
  * One MixPlayer for the page. It (and the AudioContext) is created on the first play, which is a
- * user gesture, as browsers require; each new plan is loaded when it is first played.
+ * user gesture, as browsers require. A new session (`sessionId`) stops playback; a replanned plan of
+ * the same session is swapped in without interrupting the track that is playing.
  */
-export function usePlayer(plan: MixPlan | undefined, onNotice: (text: string) => void) {
+export function usePlayer(
+  plan: MixPlan | undefined,
+  sessionId: number,
+  onNotice: (text: string) => void,
+) {
   const playerRef = useRef<MixPlayer | undefined>(undefined);
-  const loadedRef = useRef<MixPlan | undefined>(undefined);
+  const loadedRef = useRef<{ sessionId: number; plan: MixPlan } | undefined>(undefined);
   const noticeRef = useRef(onNotice);
-  // The player's state belongs to the plan it was playing; a new plan starts idle.
-  const [snapshot, setSnapshot] = useState<{ plan?: MixPlan; state: PlayerState }>({ state: IDLE });
+  const [snapshot, setSnapshot] = useState<{ sessionId?: number; state: PlayerState }>({
+    state: IDLE,
+  });
 
   useEffect(() => {
     noticeRef.current = onNotice;
@@ -22,25 +28,37 @@ export function usePlayer(plan: MixPlan | undefined, onNotice: (text: string) =>
 
   useEffect(() => {
     playerRef.current?.stop();
-  }, [plan]);
+  }, [sessionId]);
+
+  useEffect(() => {
+    const loaded = loadedRef.current;
+    if (plan && playerRef.current && loaded?.sessionId === sessionId && loaded.plan !== plan) {
+      loadedRef.current = { sessionId, plan };
+      playerRef.current.update(plan);
+    }
+  }, [plan, sessionId]);
 
   useEffect(() => () => playerRef.current?.stop(), []);
 
   const ready = (): MixPlayer | undefined => {
     if (!plan) return undefined;
     playerRef.current ??= new MixPlayer(createWebAudioDeck, intervalTicker, (state) => {
-      setSnapshot({ ...(loadedRef.current ? { plan: loadedRef.current } : {}), state });
+      setSnapshot({
+        ...(loadedRef.current ? { sessionId: loadedRef.current.sessionId } : {}),
+        state,
+      });
       if (state.notice) noticeRef.current(state.notice);
     });
-    if (loadedRef.current !== plan) {
-      loadedRef.current = plan;
+    const loaded = loadedRef.current;
+    if (loaded?.sessionId !== sessionId || loaded.plan !== plan) {
+      loadedRef.current = { sessionId, plan };
       playerRef.current.load(plan);
     }
     return playerRef.current;
   };
 
   const state =
-    plan && snapshot.plan === plan
+    plan && snapshot.sessionId === sessionId
       ? snapshot.state
       : { ...IDLE, sessionSec: plan?.entries[0]?.startSec ?? 0 };
 
