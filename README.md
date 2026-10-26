@@ -1,5 +1,7 @@
 # BatiDJ
 
+[![CI](https://github.com/marianoliceaga/BatiDJ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marianoliceaga/BatiDJ/actions/workflows/ci.yml)
+
 Reproductor que genera y reproduce automáticamente sesiones musicales a partir de estilos, un rango de BPM y/o un
 plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gratis, con BPM y tonalidad) y de tu
 **carpeta de música**.
