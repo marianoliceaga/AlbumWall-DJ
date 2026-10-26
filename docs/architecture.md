@@ -43,9 +43,11 @@ Monorepo pnpm. Los paquetes internos exportan código TypeScript fuente (sin pas
 | `apps/server`       | Fastify: OAuth PKCE (el refresh token nunca sale del servidor), entrega de access tokens al SDK, API de candidatos y BPM, overrides manuales, borrado de caché; en producción sirve la web compilada                          | HTTP                                                               | 0 (esqueleto), 2–4 |
 | `apps/web`          | Vite + React: formulario y editor de segmentos, gráfica, lista del plan, reproductor (SDK), avisos. Ejecuta el planificador en el navegador para replanificar en < 1 s                                                        | Navegador                                                          | 0 (esqueleto), 3–4 |
 | `apps/cli`          | `batidj plan` (tabla o `--json`), `batidj play` (dispositivo Connect), `batidj login`                                                                                                                                         | Terminal                                                           | 0 (esqueleto), 1–3 |
+| `apps/desktop`      | Electron: arranca el servidor dentro de la aplicación y abre la web en una ventana; `.exe` portátil para Windows x64                                                                                                          | Ventana, disco                                                     | Escritorio         |
 
 Regla de dependencias: `core` no depende de nada del repo; `analysis` depende de `core`; `sources` depende de
-`core` y `analysis`; las apps dependen de `core`, `sources` (Node) o `analysis` (web). Ninguna app importa de otra.
+`core` y `analysis`; las apps dependen de `core`, `sources` (Node) o `analysis` (web). Ninguna app importa de otra, salvo `apps/desktop`,
+que envuelve el servidor (`@batidj/server/app`, D25).
 
 ## Modelo de dominio (`packages/core`)
 
@@ -378,6 +380,31 @@ Spotify» y Web Playback SDK de la fase 0 sigue en el historial de git.
   etiqueta no coincide («¿etiqueta errónea?», «otra octava»).
 - La CLI usa `core` y `sources` en el mismo proceso; no necesita el servidor arrancado.
 
+## Aplicación de escritorio (`apps/desktop`)
+
+Una envoltura de Electron alrededor de lo que ya existe: no hay código de interfaz ni de servidor propio.
+
+- **Proceso principal** (`src/main.ts`): arranca `buildServer` en `127.0.0.1` y abre una ventana que carga la web
+  desde él. Usa el puerto 47821 si está libre (así el origen, y con él lo que la página guarda en el navegador, no
+  cambia entre arranques) y, si no, cualquiera libre. El servidor conserva su defensa por `Host` de loopback.
+- **Datos portátiles** (`src/paths.ts`): el `.exe` portátil de electron-builder define `PORTABLE_EXECUTABLE_DIR`.
+  Con él, todo va a `BatiDJ-datos` junto al `.exe`: `settings.json` (carpeta de música), `overrides.json`, `cache/`
+  (Audius, etiquetas, análisis) y `navegador/` (perfil de Chromium, vía `app.setPath('userData')`). Sin él, la
+  carpeta de usuario de Electron.
+- **Carpeta de música** (`src/settings.ts`): la guardada si sigue existiendo; en el primer arranque, la carpeta
+  Música del sistema. «Archivo → Elegir carpeta de música…» la guarda, reinicia el servidor en el mismo puerto y
+  recarga la ventana.
+- **Ventana:** `contextIsolation`, `sandbox`, sin Node en la página; los enlaces externos (Audius) se abren en el
+  navegador del sistema y no se puede navegar fuera de la aplicación. Una sola instancia a la vez.
+- **Empaquetado:** esbuild junta el proceso principal y todas sus dependencias (Fastify, music-metadata,
+  audio-decode y los paquetes del monorepo) en un único `dist/main.mjs` (ESM, unos 9 MB); los decodificadores de
+  formatos que no están instalados se dejan fuera. electron-builder empaqueta ese archivo en `app.asar`, copia
+  `apps/web/dist` a `resources/web` y genera el `.exe` portátil (NSIS) para x64, de unos 100 MB.
+- **Comprobado** en Linux con Electron real bajo Xvfb, tanto sin empaquetar como empaquetado (misma configuración,
+  destino Linux): generar sesión, calcular BPM, reproducir con golpes cuadrados, cambiar de carpeta desde el menú,
+  datos dentro de `BatiDJ-datos`. El `.exe` de Windows se compiló e inspeccionó (contenido de `app.asar` y
+  `resources/`), pero no se pudo ejecutar en este entorno (no hay Windows ni Wine).
+
 ## Calidad
 
 - Vitest en la raíz con proyectos por paquete; `pnpm check` = ESLint + Prettier + `tsc --noEmit` + tests.
@@ -424,32 +451,34 @@ manuales mandan siempre.
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                 | Motivo                                                                                      |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                             |
-| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                              |
-| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                             |
-| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                          |
-| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                |
-| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo     |
-| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                            |
-| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                |
-| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22    |
-| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                             |
-| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                    |
-| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                   |
-| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                       |
-| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                    |
-| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                 |
-| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                |
-| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                      |
-| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                |
-| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                |
-| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                  |
-| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                      |
-| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                          |
-| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                          |
-| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista) |
+| #   | Decisión                                                                                                                 | Motivo                                                                                             |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                                    |
+| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                                     |
+| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                                    |
+| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                                 |
+| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                       |
+| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo            |
+| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                                   |
+| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                       |
+| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22           |
+| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                                    |
+| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                           |
+| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                          |
+| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                              |
+| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                           |
+| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                        |
+| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                       |
+| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                             |
+| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                       |
+| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                       |
+| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                         |
+| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                             |
+| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                                 |
+| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                                 |
+| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)        |
+| D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`) |
+| D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo    |
 
 ## Riesgos y preguntas abiertas
 
