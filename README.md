@@ -55,6 +55,27 @@ están demasiado lejos, hace un fundido normal. Descarga cada pista de Audius un
 Las pistas de tu carpeta sin BPM aparecen en «Pistas sin BPM» con un botón **Calcular** (o «Calcular todas»): el
 servidor escucha el audio y la pista entra en el plan.
 
+## Aplicación de escritorio para Windows (portátil)
+
+Un solo `.exe` para Windows de 64 bits que no se instala: se puede llevar en un USB. Lleva dentro la misma interfaz y
+el mismo servidor que `pnpm start`, sin Node ni nada más.
+
+```sh
+pnpm install
+pnpm --filter @batidj/desktop dist:win   # → apps/desktop/release/BatiDJ-0.1.0-portable-x64.exe
+```
+
+- Al abrirlo usa tu carpeta Música de Windows. Cámbiala en **Archivo → Elegir carpeta de música…**.
+- Todo lo que guarda (carpeta elegida, correcciones de BPM, BPM calculados, cachés y preferencias de la interfaz)
+  va a la carpeta **`BatiDJ-datos`**, junto al `.exe`. Para empezar de cero, bórrala.
+- Al arrancar se descomprime en una carpeta temporal, así que tarda unos segundos más que una aplicación instalada.
+- No está firmado: Windows SmartScreen puede avisar la primera vez («Más información → Ejecutar de todas formas»).
+
+Se puede compilar desde Linux o desde Windows. Desde Linux el `.exe` interior se queda con el icono y los datos de
+versión de Electron (cambiarlos necesita Windows o Wine); el `.exe` portátil sí lleva el icono de BatiDJ.
+
+Para probarla sin empaquetar: `pnpm --filter @batidj/desktop start`.
+
 ## Línea de comandos
 
 ```sh
@@ -155,6 +176,7 @@ packages/analysis análisis del audio: tempo, golpes, patrón rítmico, tonalida
 packages/sources  fuentes de música: Audius, archivos locales, análisis, caché
 apps/cli          comando batidj
 apps/server       Fastify: candidatas, audio local y la web compilada
+apps/desktop      Electron: la web y el servidor en una aplicación portátil para Windows
 apps/web          Vite + React: interfaz y reproductor
 docs/             notas de API y arquitectura
 ```

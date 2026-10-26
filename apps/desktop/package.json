@@ -1,0 +1,23 @@
+{
+  "name": "@batidj/desktop",
+  "productName": "BatiDJ",
+  "version": "0.1.0",
+  "description": "BatiDJ: sesiones automáticas por estilos, BPM y tramos de tiempo.",
+  "author": "BatiDJ",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "build": "pnpm --filter @batidj/web build && node build.mjs",
+    "start": "pnpm build && electron .",
+    "dist:win": "pnpm build && electron-builder --config electron-builder.config.mjs --win --x64",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@batidj/server": "workspace:*",
+    "@batidj/sources": "workspace:*",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  }
+}
