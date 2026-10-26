@@ -143,6 +143,8 @@ pnpm -s batidj --help
 pnpm dev            # servidor (127.0.0.1:8787) + web con recarga (http://127.0.0.1:5173)
 ```
 
+GitHub Actions ejecuta `pnpm check` en cada pull request y en cada push a `main` (`.github/workflows/ci.yml`).
+
 Estructura:
 
 ```
