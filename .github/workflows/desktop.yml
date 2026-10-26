@@ -1,0 +1,82 @@
+name: Desktop (Windows)
+
+# Builds the portable BatiDJ .exe on Windows, starts it to check that it really runs, and
+# keeps it as a downloadable artifact of the run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &app-paths
+      - apps/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths: *app-paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Portable .exe (x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Version taken from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm --filter @batidj/desktop dist:win
+        env:
+          # No code-signing certificate: don't look for one.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # Runs the portable .exe from an empty folder: it must unpack itself, answer on its port with
+      # the web app and create «BatiDJ-datos» next to itself.
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem apps/desktop/release/*-portable-x64.exe | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'batidj-portable'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $copy = Copy-Item $exe.FullName $dir -PassThru
+          Start-Process -FilePath $copy.FullName -WorkingDirectory $dir
+          try {
+            $config = $null
+            for ($i = 0; $i -lt 90 -and -not $config; $i++) {
+              try { $config = Invoke-RestMethod 'http://127.0.0.1:47821/api/config' }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $config) { throw 'BatiDJ did not answer on 127.0.0.1:47821 within 90 s.' }
+            $config | ConvertTo-Json
+            $page = Invoke-WebRequest 'http://127.0.0.1:47821/' -UseBasicParsing
+            if ($page.Content -notmatch '<title>BatiDJ') { throw 'The web app was not served.' }
+            $data = Join-Path $dir 'BatiDJ-datos'
+            if (-not (Test-Path (Join-Path $data 'navegador'))) { throw "No data folder at $data." }
+            Get-ChildItem $data | Format-Table Name
+          } finally {
+            Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BatiDJ-portable-x64
+          path: apps/desktop/release/*-portable-x64.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -76,6 +76,10 @@ versión de Electron (cambiarlos necesita Windows o Wine); el `.exe` portátil s
 
 Para probarla sin empaquetar: `pnpm --filter @batidj/desktop start`.
 
+GitHub Actions también la compila en Windows (`.github/workflows/desktop.yml`) en cada pull request y push a `main`
+que toque el código, y se puede lanzar a mano desde la pestaña Actions («Run workflow»). Arranca el `.exe` para
+comprobar que funciona y lo deja como descarga en la ejecución (artefacto `BatiDJ-portable-x64`, 30 días).
+
 ## Línea de comandos
 
 ```sh
