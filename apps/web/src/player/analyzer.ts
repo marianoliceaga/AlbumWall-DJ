@@ -1,4 +1,4 @@
-import type { TrackAnalysis } from '@batidj/analysis';
+import { mixPoints, type MixPoints, type TrackAnalysis } from '@batidj/analysis';
 import type { TimelineItem } from '@batidj/core';
 import type { BeatGrid } from './beats';
 import type { BeatSource } from './engine';
@@ -63,12 +63,13 @@ function slice(audio: DecodedAudio, fromSec: number, seconds: number): DecodedAu
 }
 
 /**
- * Beat grids for the player: each prepared entry is fetched, decoded and analyzed at both ends,
- * one track at a time. Failures just leave the entry without grids (its transitions are plain
- * crossfades).
+ * What the player learns about each prepared entry: where it is audible (so crossfades skip
+ * fade-outs and silence) and its beat grids at both ends. Entries are fetched, decoded and analyzed
+ * one at a time; failures leave an entry with nothing (its transitions follow the plan).
  */
 export class AnalyzingBeatSource implements BeatSource {
   private readonly grids = new Map<string, { in?: BeatGrid; out?: BeatGrid }>();
+  private readonly points = new Map<string, MixPoints>();
   private readonly requested = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
 
@@ -79,6 +80,10 @@ export class AnalyzingBeatSource implements BeatSource {
 
   grid(item: TimelineItem, part: 'in' | 'out'): BeatGrid | undefined {
     return this.grids.get(keyOf(item))?.[part];
+  }
+
+  cues(item: TimelineItem): MixPoints | undefined {
+    return this.points.get(keyOf(item));
   }
 
   prepare(item: TimelineItem): void {
@@ -97,17 +102,24 @@ export class AnalyzingBeatSource implements BeatSource {
   private async run(key: string, item: TimelineItem, url: string): Promise<void> {
     const audio = await this.decode(url);
     const duration = (audio.channels[0]?.length ?? 0) / audio.sampleRate;
-    const { cueInSec, cueOutSec } = item.entry;
-    const end = Math.min(cueOutSec, duration);
-    const seconds = Math.min(WINDOW_SEC, end - cueInSec);
+    const points = mixPoints(audio.channels, audio.sampleRate);
+    if (points) this.points.set(key, points);
+    // The grids are measured where the transitions will happen: at the audible start and end.
+    const start = Math.max(item.entry.cueInSec, points?.inSec ?? 0);
+    const end = Math.min(
+      item.entry.cueOutSec,
+      duration,
+      points?.outSec ?? Number.POSITIVE_INFINITY,
+    );
+    const seconds = Math.min(WINDOW_SEC, end - start);
     if (seconds <= 0) return;
     const catalogBpm = item.entry.track.bpm?.bpm;
     const at = async (fromSec: number) =>
       gridFrom(await this.analyze(slice(audio, fromSec, seconds), catalogBpm), fromSec, catalogBpm);
     const grids: { in?: BeatGrid; out?: BeatGrid } = {};
-    const inGrid = await at(cueInSec);
+    const inGrid = await at(start);
     if (inGrid) grids.in = inGrid;
-    const outGrid = await at(Math.max(cueInSec, end - seconds));
+    const outGrid = await at(Math.max(start, end - seconds));
     if (outGrid) grids.out = outGrid;
     this.grids.set(key, grids);
   }

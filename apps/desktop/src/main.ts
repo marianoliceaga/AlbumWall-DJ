@@ -118,7 +118,13 @@ async function createWindow(): Promise<void> {
     title: 'BatiDJ',
     backgroundColor: '#f7f7f5',
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      // The player's clock drives every transition: keep it running when the window is hidden.
+      backgroundThrottling: false,
+    },
   });
   // Links to Audius and the like open in the user's browser; the window only shows BatiDJ.
   window.webContents.setWindowOpenHandler(({ url }) => {
