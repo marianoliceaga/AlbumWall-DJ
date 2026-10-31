@@ -15,6 +15,14 @@ export interface DecodedAudio {
   sampleRate: number;
 }
 
+/**
+ * The audio could not be fetched at all (network error or an HTTP error status): unlike a decoding
+ * problem, it means the player will not be able to play it either.
+ */
+export class UnplayableError extends Error {
+  override readonly name = 'UnplayableError';
+}
+
 /** Fetches and decodes a track (at a low sample rate: enough for rhythm). */
 export type AudioDecoder = (url: string) => Promise<DecodedAudio>;
 /** Analyzes a stretch of audio, off the main thread in the browser. */
@@ -70,6 +78,7 @@ function slice(audio: DecodedAudio, fromSec: number, seconds: number): DecodedAu
 export class AnalyzingBeatSource implements BeatSource {
   private readonly grids = new Map<string, { in?: BeatGrid; out?: BeatGrid }>();
   private readonly points = new Map<string, MixPoints>();
+  private readonly unplayables = new Set<string>();
   private readonly requested = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
 
@@ -86,12 +95,20 @@ export class AnalyzingBeatSource implements BeatSource {
     return this.points.get(keyOf(item));
   }
 
+  unplayable(item: TimelineItem): boolean {
+    return this.unplayables.has(keyOf(item));
+  }
+
   prepare(item: TimelineItem): void {
     const key = keyOf(item);
     const url = item.entry.track.streamUrl;
     if (!url || this.requested.has(key)) return;
     this.requested.add(key);
-    this.queue = this.queue.then(() => this.run(key, item, url)).catch(() => {});
+    this.queue = this.queue
+      .then(() => this.run(key, item, url))
+      .catch((error: unknown) => {
+        if (error instanceof UnplayableError) this.unplayables.add(key);
+      });
   }
 
   /** Resolves once everything prepared so far has been analyzed (for tests). */

@@ -10,6 +10,8 @@ class FakeDeck implements Deck {
   mediaDuration: number | undefined;
   isEnded = false;
   fails = new Set<string>();
+  /** Like a real media element, also report a failed load through the error event. */
+  errorEvents = false;
   rateValue = 1;
   /** Seconds that pass after play() or a seek before the media really moves (decoder latency). */
   latencySec = 0;
@@ -25,7 +27,10 @@ class FakeDeck implements Deck {
     this.isEnded = false;
   }
   async play(atSec: number) {
-    if (this.url && this.fails.has(this.url)) throw new Error('cannot play');
+    if (this.url && this.fails.has(this.url)) {
+      if (this.errorEvents) this.errorListener?.();
+      throw new Error('cannot play');
+    }
     this.pos = atSec;
     this.playing = true;
     this.waiting = this.latencySec;
@@ -487,5 +492,153 @@ describe('MixPlayer mix points', () => {
       if (handOverAt === undefined && b.playing) handOverAt = a.pos;
     });
     expect(handOverAt).toBeCloseTo(192, 0);
+  });
+});
+
+describe('MixPlayer replacements', () => {
+  /** Replaces the entry at the asked index with track `with`, keeping the others. */
+  function replacer(base: PlanEntry[], ids: number[]) {
+    const calls: number[] = [];
+    let n = 0;
+    const replace = (index: number): MixPlan | undefined => {
+      calls.push(index);
+      const id = ids[n++];
+      if (id === undefined) return undefined;
+      const entries = base.map((e, i) => (i === index ? entry(id, 'local') : e));
+      base.splice(0, base.length, ...entries);
+      return planOf(entries, 8);
+    };
+    return { replace, calls };
+  }
+
+  it('plays a replacement in the slot of a track that fails, fading in during the crossfade', async () => {
+    const entries = [entry(0, 'audius'), entry(1, 'audius'), entry(2, 'local')];
+    const { player, decks, states, run, flush } = await setup(planOf([...entries], 8));
+    for (const d of decks) d.fails.add('https://audio/1');
+    const { replace, calls } = replacer(entries, [7]);
+    player.setReplacer(replace);
+    await player.play();
+    await flush();
+    let together = 0;
+    await run(200, (sounding) => {
+      if (sounding.includes('https://audio/0') && sounding.includes('https://audio/7')) together++;
+    });
+    expect(calls).toEqual([1]);
+    expect(player.snapshot.index).toBe(1);
+    expect(
+      states.some(
+        (s) => s.notice === 'No se pudo reproducir «Tema 1»; en su lugar suena «Tema 7».',
+      ),
+    ).toBe(true);
+    // Still a crossfade: the replacement fades in while the first track fades out.
+    expect(together).toBeGreaterThan(50);
+    expect(
+      decks.flatMap((d) => d.fades).some(([url, dir]) => url === 'https://audio/7' && dir === 'in'),
+    ).toBe(true);
+  });
+
+  it('replaces the first track too', async () => {
+    const entries = [entry(0, 'audius'), entry(1, 'audius')];
+    const { player, decks, flush } = await setup(planOf([...entries], 8));
+    for (const d of decks) d.fails.add('https://audio/0');
+    player.setReplacer(replacer(entries, [5]).replace);
+    await player.play();
+    await flush();
+    expect(player.snapshot.index).toBe(0);
+    expect(decks.some((d) => d.url === 'https://audio/5' && d.playing && d.gain === 1)).toBe(true);
+  });
+
+  it('skips the slot when there is no replacement or replacements keep failing', async () => {
+    const none = await setup(planOf([entry(0, 'audius'), entry(1, 'audius')], 0));
+    for (const d of none.decks) d.fails.add('https://audio/0');
+    none.player.setReplacer(() => undefined);
+    await none.player.play();
+    await none.flush();
+    expect(none.states.some((s) => s.notice === 'No se pudo reproducir «Tema 0»; se salta.')).toBe(
+      true,
+    );
+    expect(none.player.snapshot.index).toBe(1);
+
+    const entries = [entry(0, 'audius'), entry(1, 'audius')];
+    const failing = await setup(planOf([...entries], 0));
+    for (const d of failing.decks)
+      ['https://audio/0', 'https://audio/5', 'https://audio/6', 'https://audio/7'].forEach((u) =>
+        d.fails.add(u),
+      );
+    const { replace, calls } = replacer(entries, [5, 6, 7, 8]);
+    failing.player.setReplacer(replace);
+    await failing.player.play();
+    await failing.flush();
+    expect(calls).toEqual([0, 0, 0]);
+    expect(failing.player.snapshot.index).toBe(1);
+    expect(failing.decks.some((d) => d.url === 'https://audio/1' && d.playing)).toBe(true);
+  });
+
+  it('replaces the next track ahead of time when its audio could not be fetched', async () => {
+    const entries = [entry(0, 'audius'), entry(1, 'audius'), entry(2, 'local')];
+    const beats: BeatSource = {
+      prepare: () => {},
+      grid: () => undefined,
+      unplayable: (item) => item.entry.track.id === 't1',
+    };
+    const { player, decks, states, run, flush } = await setup(planOf([...entries], 8), beats);
+    const { replace, calls } = replacer(entries, [9]);
+    player.setReplacer(replace);
+    await player.play();
+    await flush();
+    await run(1);
+    expect(calls).toEqual([1]);
+    expect(
+      states.some((s) => s.notice === '«Tema 1» no se puede reproducir; se cambia por «Tema 9».'),
+    ).toBe(true);
+    // The first track keeps playing and the transition goes into the replacement as planned.
+    expect(decks[0]?.url).toBe('https://audio/0');
+    await run(200);
+    expect(decks.flatMap((d) => d.fades).map(([url, dir, s]) => [url, dir, s])).toContainEqual([
+      'https://audio/9',
+      'in',
+      8,
+    ]);
+  });
+});
+
+describe('MixPlayer failure reports', () => {
+  it('counts a failure reported twice (error event and rejected play) once', async () => {
+    const entries = [entry(0, 'audius'), entry(1, 'audius'), entry(2, 'audius')];
+    const { player, decks, states, flush } = await setup(planOf([...entries], 0));
+    for (const d of decks) {
+      d.errorEvents = true;
+      d.fails.add('https://audio/0');
+    }
+    const asked: number[] = [];
+    player.setReplacer((index) => {
+      asked.push(index);
+      return planOf(
+        entries.map((e, i) => (i === index ? entry(5, 'local') : e)),
+        0,
+      );
+    });
+    await player.play();
+    await flush();
+    expect(asked).toEqual([0]);
+    expect(player.snapshot.index).toBe(0);
+    expect(decks.some((d) => d.url === 'https://audio/5' && d.playing)).toBe(true);
+    expect(states.filter((s) => s.notice).map((s) => s.notice)).toEqual([
+      'No se pudo reproducir «Tema 0»; en su lugar suena «Tema 5».',
+    ]);
+  });
+
+  it('skips one track, not two, when a doubly reported failure has no replacement', async () => {
+    const { player, decks, flush } = await setup(
+      planOf([entry(0, 'audius'), entry(1, 'audius'), entry(2, 'audius')], 0),
+    );
+    for (const d of decks) {
+      d.errorEvents = true;
+      d.fails.add('https://audio/0');
+    }
+    await player.play();
+    await flush();
+    expect(player.snapshot.index).toBe(1);
+    expect(decks.some((d) => d.url === 'https://audio/1' && d.playing)).toBe(true);
   });
 });

@@ -1,13 +1,23 @@
 import type { TrackAnalysis } from '@batidj/analysis';
-import type { AudioDecoder, DecodedAudio, WindowAnalyzer } from './analyzer';
+import {
+  UnplayableError,
+  type AudioDecoder,
+  type DecodedAudio,
+  type WindowAnalyzer,
+} from './analyzer';
 
 /** Sample rate for analysis: rhythm needs no more (see RHYTHM_RATE). */
 const ANALYSIS_RATE = 22050;
 
 /** Downloads a whole track and lets the browser decode (and resample) it. */
 export const decodeForAnalysis: AudioDecoder = async (url) => {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch (error) {
+    throw new UnplayableError(`No se pudo descargar: ${String(error)}`);
+  }
+  if (!res.ok) throw new UnplayableError(`HTTP ${res.status}`);
   const context = new OfflineAudioContext(1, 1, ANALYSIS_RATE);
   const buffer = await context.decodeAudioData(await res.arrayBuffer());
   return {

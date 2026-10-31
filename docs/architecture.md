@@ -283,8 +283,19 @@ el fundido, así que las fronteras de tramo se mantienen con fundidos.
 - Sin fundido permitido: para la pista y solo después arranca la siguiente.
 - Todo se guía por posiciones de plato, así que saltar, pausar o un arranque lento no descuadran las transiciones
   siguientes. Saltar hace un fundido corto (2 s).
-- Pistas sin audio (catálogo sintético) se saltan; si una falla al cargar o reproducir, se avisa y se pasa a la
-  siguiente.
+- Pistas sin audio (catálogo sintético) se saltan.
+- **Pistas que no se pueden reproducir:** el motor pide un reemplazo (`Replacer`) para ese hueco. La sesión
+  (`replaceUnplayable`) usa `swapEntry`, como el botón «Otra», con solo las candidatas que tienen audio, de
+  cualquiera de las fuentes elegidas (Audius o archivos locales): misma posición, tempo y estilos, y la pista que
+  falló queda vetada. Hay dos momentos:
+  - **Antes de su turno:** si al descargar la siguiente pista para analizarla la descarga falla (error de red o
+    HTTP), se reemplaza enseguida y la transición hacia la nueva es un fundido normal.
+  - **Al reproducirla:** si el `<audio>` falla, la nueva entra en el mismo hueco. Si había un fundido en marcha,
+    entra con fundido durante lo que le queda a la saliente.
+    Si no hay ninguna que encaje (el planificador adelantaría la siguiente pista, lo que equivale a saltar) o fallan
+    tres seguidas en el mismo hueco, se salta como antes.
+- Un fallo de carga llega dos veces (evento `error` y rechazo de `play()`). Solo cuenta si el plato sigue con esa
+  pista, para no tomarlo por un fallo del reemplazo (antes hacía saltar dos pistas en vez de una).
 
 ### Plato real (`webaudio.ts`)
 

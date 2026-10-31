@@ -46,6 +46,9 @@ Mientras suena, sin cortar la pista actual:
 - Pulsa el **BPM** de una pista para corregirlo (y su tonalidad); las pistas sin BPM aparecen en su propio panel.
   Las correcciones se guardan en `~/.config/batidj/overrides.json` y valen también para la CLI.
 - Con duración `inf`, la sesión se amplía sola una hora más cuando quedan 15 minutos.
+- Si una pista no se puede reproducir (borrada de Audius, servidor caído, archivo dañado…), BatiDJ pone en su
+  lugar otra parecida de las fuentes elegidas, de Audius o de tu carpeta, y lo avisa. Si la descarga falla antes de
+  su turno, la cambia antes de que llegue, sin cortar la transición.
 
 Los fundidos se hacen donde las dos pistas suenan: BatiDJ analiza en segundo plano la pista que suena y la
 siguiente, y salta el fundido de salida y el silencio final de una y el silencio inicial de la otra. Así cada

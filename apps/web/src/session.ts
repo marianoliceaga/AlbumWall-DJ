@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyOverrides,
   bpmWindowsFor,
@@ -70,11 +70,38 @@ function refreshTracks(plan: MixPlan, pool: readonly CandidateTrack[]): MixPlan 
 }
 
 /**
+ * The session with the entry at `index` (a track that cannot be played) replaced by a similar one
+ * that has audio: same slot, tempo and styles, from any of the session's sources. The failed track
+ * is vetoed so it never comes back. Undefined when no candidate fits.
+ */
+export function replaceUnplayable(session: Session, index: number): Session | undefined {
+  const failed = session.plan.entries[index];
+  if (!failed) return undefined;
+  const vetoed = session.vetoed.includes(failed.track.id)
+    ? session.vetoed
+    : [...session.vetoed, failed.track.id];
+  const playable = session.pool.filter((t) => t.streamUrl);
+  const plan = swapEntry(session.spec, playable, session.plan, index, index - 1, {
+    excludeIds: vetoed,
+  });
+  const replacement = plan.entries[index];
+  if (!replacement?.track.streamUrl) return undefined;
+  // With nothing that fits, the planner pulls the next planned track forward: that is a skip.
+  if (session.plan.entries.some((e) => e.track.id === replacement.track.id)) return undefined;
+  return { ...session, vetoed, plan };
+}
+
+/**
  * The session being built and played, and every live change to it. `keep` is the last entry that
  * has started (the one playing), or -1 when nothing is playing: everything up to it stays as is.
  */
 export function useSession() {
   const [session, setSession] = useState<Session | undefined>();
+  /** The latest session, for the player, which needs an answer before React re-renders. */
+  const sessionRef = useRef<Session | undefined>(undefined);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   const [overrides, setOverrides] = useState<BpmOverrides>({});
   const [busy, setBusy] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | undefined>();
@@ -235,6 +262,19 @@ export function useSession() {
       if (problems.length > 0) throw new Error(`Análisis: ${problems.join('; ')}.`);
     });
 
+  /**
+   * Called by the player when an entry cannot be played: puts a similar track in its slot and
+   * returns the new plan (undefined when there is none, and the player skips the entry).
+   */
+  const replaceFailed = (index: number): MixPlan | undefined => {
+    const current = sessionRef.current;
+    const next = current ? replaceUnplayable(current, index) : undefined;
+    if (!next) return undefined;
+    sessionRef.current = next;
+    setSession(next);
+    return next.plan;
+  };
+
   /** Continuous sessions: plan another hour when the end of the plan gets close. */
   const extend = () =>
     setSession((s) =>
@@ -260,6 +300,7 @@ export function useSession() {
     setBpm,
     clearBpm,
     analyze,
+    replaceFailed,
     extend,
   };
 }

@@ -44,9 +44,20 @@ export interface BeatSource {
   grid(item: TimelineItem, part: 'in' | 'out'): BeatGrid | undefined;
   /** Where the entry's audio starts and stops being audible, once it has been analyzed. */
   cues?(item: TimelineItem): MixPoints | undefined;
+  /** True once fetching the entry's audio failed: it will not play, so it can be replaced early. */
+  unplayable?(item: TimelineItem): boolean;
   /** Starts analyzing an entry, ahead of its transitions. */
   prepare(item: TimelineItem): void;
 }
+
+/**
+ * Asked when entry `index` cannot be played: a new plan of the session with another track in that
+ * slot, or undefined when there is none (the entry is then skipped).
+ */
+export type Replacer = (index: number) => MixPlan | undefined;
+
+/** Tracks that may be tried in one slot before giving up and skipping it. */
+const MAX_REPLACEMENTS = 3;
 
 export interface Ticker {
   /** Calls `fn` every `ms` until the returned function is called. */
@@ -136,6 +147,9 @@ export class MixPlayer {
   /** Deck easing back to rate 1 after a beat-matched transition. */
   private returning: Deck | undefined;
   private beatSync = true;
+  private replacer: Replacer | undefined;
+  /** Replacements tried per slot, so that a run of failures ends in a skip. */
+  private readonly replacements = new Map<number, number>();
   private state: PlayerState = {
     status: 'idle',
     index: 0,
@@ -158,6 +172,11 @@ export class MixPlayer {
     return this.state;
   }
 
+  /** Where to ask for another track when one cannot be played (see Replacer). */
+  setReplacer(replacer: Replacer | undefined): void {
+    this.replacer = replacer;
+  }
+
   /** Beat-matched crossfades on or off (from the next transition on). */
   setBeatSync(on: boolean): void {
     this.beatSync = on;
@@ -166,6 +185,7 @@ export class MixPlayer {
   load(plan: MixPlan): void {
     this.stop();
     this.items = playbackTimeline(plan);
+    this.replacements.clear();
     this.emit({
       status: 'idle',
       index: 0,
@@ -247,6 +267,7 @@ export class MixPlayer {
       return;
     }
     this.steer();
+    this.replaceUnplayableNext(current);
     const { item, deck } = current;
     const played = deck.position() - item.entry.cueInSec;
     this.emit({
@@ -339,7 +360,10 @@ export class MixPlayer {
       }
       if (fadeInSec > 0 && this.current?.deck === deck) deck.fade('in', fadeInSec);
     } catch {
-      this.failed(deck);
+      // A failed load is also reported by the deck's error event, which may already have moved
+      // this deck on to another track: only a failure of what the deck still plays counts.
+      if (this.current?.deck === deck && this.current.item.entry.track.id === item.entry.track.id)
+        this.failed(deck);
     }
   }
 
@@ -436,11 +460,68 @@ export class MixPlayer {
     }
   }
 
+  /**
+   * The current entry cannot be played: another track takes its slot (fading in over what is left
+   * of the outgoing one, if a crossfade was under way), or, when there is none, it is skipped.
+   */
   private failed(deck: Deck): void {
     const active = this.current?.deck === deck ? this.current : undefined;
     if (!active) return;
-    this.emit({ notice: `No se pudo reproducir «${active.item.entry.track.title}»; se salta.` });
-    this.handOver(active, 0);
+    const { index, entry } = active.item;
+    const replacement = this.replace(index);
+    if (!replacement) {
+      this.emit({ notice: `No se pudo reproducir «${entry.track.title}»; se salta.` });
+      this.handOver(active, 0);
+      return;
+    }
+    this.emit({
+      notice: `No se pudo reproducir «${entry.track.title}»; en su lugar suena «${replacement.entry.track.title}».`,
+    });
+    this.current = undefined;
+    this.sync = undefined;
+    this.release(active);
+    const from = this.outgoing;
+    if (from) {
+      const left = (this.endOf(from) - from.deck.position()) / from.deck.rate();
+      void this.begin(index, 0, Math.max(1, left), from);
+    } else {
+      void this.begin(index, 1, 0);
+    }
+  }
+
+  /** Replaces the next entry ahead of time when its audio could not even be fetched. */
+  private replaceUnplayableNext(current: Active): void {
+    const next = this.nextPlayable(current.item.index + 1);
+    const item = next === undefined ? undefined : this.items[next];
+    if (!item || !this.beats?.unplayable?.(item)) return;
+    const replacement = this.replace(item.index);
+    if (!replacement) return;
+    this.emit({
+      notice: `«${item.entry.track.title}» no se puede reproducir; se cambia por «${replacement.entry.track.title}».`,
+    });
+    this.prepareAfter(current.item);
+  }
+
+  /**
+   * Asks for another track in slot `index` and, if one comes, switches to the new plan without
+   * touching what is sounding. Returns the new entry for that slot.
+   */
+  private replace(index: number): TimelineItem | undefined {
+    const tried = this.replacements.get(index) ?? 0;
+    if (!this.replacer || tried >= MAX_REPLACEMENTS) return undefined;
+    this.replacements.set(index, tried + 1);
+    const failedId = this.items[index]?.entry.track.id;
+    const plan = this.replacer(index);
+    const items = plan ? playbackTimeline(plan) : undefined;
+    const item = items?.[index];
+    if (!items || !item?.entry.track.streamUrl || item.entry.track.id === failedId)
+      return undefined;
+    this.items = items;
+    const refresh = (active: Active | undefined) =>
+      active && { ...active, item: items[active.item.index] ?? active.item };
+    this.current = refresh(this.current);
+    this.outgoing = refresh(this.outgoing);
+    return item;
   }
 
   private release(active: Active): void {
