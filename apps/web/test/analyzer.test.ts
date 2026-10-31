@@ -1,7 +1,7 @@
 import { analyzeAudio, type TrackAnalysis } from '@batidj/analysis';
 import { playbackTimeline, type MixPlan } from '@batidj/core';
 import { describe, expect, it } from 'vitest';
-import { AnalyzingBeatSource, gridFrom } from '../src/player/analyzer';
+import { AnalyzingBeatSource, gridFrom, UnplayableError } from '../src/player/analyzer';
 import { drums, RATE } from '../../../packages/analysis/test/synth';
 
 const analysis = (extra: Partial<TrackAnalysis>): TrackAnalysis => ({
@@ -131,6 +131,23 @@ describe('AnalyzingBeatSource', () => {
     expect(cues?.outSec).toBeGreaterThan(49);
     expect(cues?.outSec).toBeLessThanOrEqual(50.5);
     expect(source.grid(a, 'out')?.toSec).toBeCloseTo(cues?.outSec ?? 0, 1);
+  });
+
+  it('marks tracks whose audio cannot be fetched as unplayable, but not ones it cannot decode', async () => {
+    const source = new AnalyzingBeatSource(
+      async (url) => {
+        if (url.endsWith('0')) throw new UnplayableError('HTTP 404');
+        throw new Error('EncodingError');
+      },
+      async () => analysis({}),
+    );
+    const [a, b] = playbackTimeline(plan());
+    if (!a || !b) throw new Error('no timeline');
+    source.prepare(a);
+    source.prepare(b);
+    await source.idle();
+    expect(source.unplayable(a)).toBe(true);
+    expect(source.unplayable(b)).toBe(false);
   });
 
   it('leaves tracks it cannot decode without grids', async () => {

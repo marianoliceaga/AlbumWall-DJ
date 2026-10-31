@@ -75,7 +75,13 @@ export function App() {
       // Private mode or blocked storage: the choice just lasts for this visit.
     }
   };
-  const player = usePlayer(session?.plan, session?.id ?? 0, addNotice, beatSync);
+  const player = usePlayer(
+    session?.plan,
+    session?.id ?? 0,
+    addNotice,
+    beatSync,
+    live.replaceFailed,
+  );
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
   const started = player.state.status === 'playing' || player.state.status === 'paused';
   /** Last entry that has started; everything up to it stays when replanning. */
