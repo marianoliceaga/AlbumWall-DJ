@@ -438,3 +438,54 @@ describe('MixPlayer beat matching', () => {
     expect(missing.states.some((s) => s.beatMatched)).toBe(false);
   });
 });
+
+describe('MixPlayer mix points', () => {
+  /** Tracks of 200 s that sound from 5 s and fade out after 180 s. */
+  const cues: BeatSource = {
+    prepare: () => {},
+    grid: () => undefined,
+    cues: () => ({ inSec: 5, outSec: 180 }),
+  };
+
+  it('ends the crossfade where the outgoing track stops being audible', async () => {
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      cues,
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    // Starts past the leading silence.
+    expect(a.pos).toBe(5);
+    let handOverAt: number | undefined;
+    let overlapEndAt: number | undefined;
+    await run(200, () => {
+      if (handOverAt === undefined && b.playing) handOverAt = a.pos;
+      if (handOverAt !== undefined && overlapEndAt === undefined && !a.playing)
+        overlapEndAt = b.pos;
+    });
+    // The 8 s fade runs from 172 s to 180 s of the outgoing track, not into its fade-out (192–200 s).
+    expect(handOverAt).toBeCloseTo(172, 0);
+    expect(overlapEndAt).toBeCloseTo(5 + 8, 0);
+    expect(decks.flatMap((d) => d.fades).map(([url, dir, s]) => [url, dir, s])).toEqual([
+      ['https://audio/0', 'out', 8],
+      ['https://audio/1', 'in', 8],
+    ]);
+  });
+
+  it('follows the plan when nothing is known about the audio', async () => {
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      { prepare: () => {}, grid: () => undefined },
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    expect(a.pos).toBe(0);
+    let handOverAt: number | undefined;
+    await run(200, () => {
+      if (handOverAt === undefined && b.playing) handOverAt = a.pos;
+    });
+    expect(handOverAt).toBeCloseTo(192, 0);
+  });
+});

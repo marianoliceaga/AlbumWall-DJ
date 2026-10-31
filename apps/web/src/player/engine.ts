@@ -1,4 +1,5 @@
 import { playbackTimeline, type MixPlan, type TimelineItem } from '@batidj/core';
+import type { MixPoints } from '@batidj/analysis';
 import {
   alignedStart,
   gridCovers,
@@ -37,10 +38,12 @@ export interface Deck {
   onError(listener: () => void): void;
 }
 
-/** Beat grids of the planned tracks, analyzed ahead of time (see analyzer.ts). */
+/** What is known about the planned tracks' audio, analyzed ahead of time (see analyzer.ts). */
 export interface BeatSource {
   /** Grid near the start ('in') or the end ('out') of an entry, once it has been analyzed. */
   grid(item: TimelineItem, part: 'in' | 'out'): BeatGrid | undefined;
+  /** Where the entry's audio starts and stops being audible, once it has been analyzed. */
+  cues?(item: TimelineItem): MixPoints | undefined;
   /** Starts analyzing an entry, ahead of its transitions. */
   prepare(item: TimelineItem): void;
 }
@@ -256,12 +259,22 @@ export class MixPlayer {
     if (deck.ended() || remaining <= item.fadeOutSec) this.handOver(current, item.fadeOutSec);
   }
 
-  /** Where the entry stops: its cue-out, or the real end of the media if that comes first. */
+  /**
+   * Where the entry stops: its cue-out, the real end of the media, or (once analyzed) the point
+   * where it stops being clearly audible, whichever comes first. Ending crossfades there blends
+   * two audible tracks instead of one track's fade-out or trailing silence with the next.
+   */
   private endOf(active: Active): number {
     return Math.min(
       active.item.entry.cueOutSec,
       active.deck.duration() ?? Number.POSITIVE_INFINITY,
+      this.beats?.cues?.(active.item)?.outSec ?? Number.POSITIVE_INFINITY,
     );
+  }
+
+  /** Where the entry starts: its cue-in, or later if the audio begins with silence. */
+  private startOf(item: TimelineItem): number {
+    return Math.max(item.entry.cueInSec, this.beats?.cues?.(item)?.inSec ?? 0);
   }
 
   private reachedEnd(active: Active): boolean {
@@ -319,7 +332,7 @@ export class MixPlayer {
     this.prepareAfter(item);
     this.emit({ index, sessionSec: item.startSec });
     try {
-      await deck.play(planned?.startSec ?? item.entry.cueInSec);
+      await deck.play(planned?.startSec ?? this.startOf(item));
       if (this.sync?.inDeck === deck && planned) {
         this.sync.started = true;
         this.sync.jump = { tick: this.sync.ticks, target: planned.startSec };
@@ -352,7 +365,7 @@ export class MixPlayer {
     if (!outGrid || !inGrid) return undefined;
     const match = matchBeats(outGrid, from.deck.rate(), inGrid);
     if (!match) return undefined;
-    const startSec = alignedStart(outGrid, outPosition, match, item.entry.cueInSec);
+    const startSec = alignedStart(outGrid, outPosition, match, this.startOf(item));
     return gridCovers(inGrid, startSec) ? { outGrid, match, startSec } : undefined;
   }
 

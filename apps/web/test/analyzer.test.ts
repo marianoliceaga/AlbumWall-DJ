@@ -111,6 +111,28 @@ describe('AnalyzingBeatSource', () => {
     expect(source.grid(b, 'in')?.fromSec).toBe(0);
   });
 
+  it('finds where each track is audible and measures the end grid there', async () => {
+    const source = new AnalyzingBeatSource(
+      async () => {
+        // 50 s of drums followed by 10 s of silence.
+        const audio = new Float32Array(RATE * 60);
+        audio.set(drums({ bpm: 128, seconds: 50, noiseFloor: 0 }));
+        return { channels: [audio], sampleRate: RATE };
+      },
+      async (audio) =>
+        analyzeAudio(audio.channels, audio.sampleRate, { startSec: 0, windowSec: 30 }),
+    );
+    const [a] = playbackTimeline(plan());
+    if (!a) throw new Error('no timeline');
+    source.prepare(a);
+    await source.idle();
+    const cues = source.cues(a);
+    expect(cues?.inSec).toBe(0);
+    expect(cues?.outSec).toBeGreaterThan(49);
+    expect(cues?.outSec).toBeLessThanOrEqual(50.5);
+    expect(source.grid(a, 'out')?.toSec).toBeCloseTo(cues?.outSec ?? 0, 1);
+  });
+
   it('leaves tracks it cannot decode without grids', async () => {
     const source = new AnalyzingBeatSource(
       async () => {
@@ -123,5 +145,6 @@ describe('AnalyzingBeatSource', () => {
     source.prepare(a);
     await source.idle();
     expect(source.grid(a, 'in')).toBeUndefined();
+    expect(source.cues(a)).toBeUndefined();
   });
 });

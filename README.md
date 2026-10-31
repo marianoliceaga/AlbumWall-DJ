@@ -47,6 +47,11 @@ Mientras suena, sin cortar la pista actual:
   Las correcciones se guardan en `~/.config/batidj/overrides.json` y valen también para la CLI.
 - Con duración `inf`, la sesión se amplía sola una hora más cuando quedan 15 minutos.
 
+Los fundidos se hacen donde las dos pistas suenan: BatiDJ analiza en segundo plano la pista que suena y la
+siguiente, y salta el fundido de salida y el silencio final de una y el silencio inicial de la otra. Así cada
+transición mezcla dos pistas que se oyen, en vez de la cola de una con el arranque de la otra. Para mezclas más
+largas, sube el fundido en «Ajustes avanzados» (16 a 30 s quedan bien en música electrónica).
+
 **Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): BatiDJ analiza en segundo plano el
 principio y el final de las próximas pistas y, en cada fundido, ajusta el tempo de la que entra (hasta ±8 %, sin
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos

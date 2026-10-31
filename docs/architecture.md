@@ -328,6 +328,27 @@ la web (`GET/PUT/DELETE /api/overrides`) y la CLI (`batidj bpm`). La web pide la
 (`applyOverrides: false`) y aplica las correcciones ella misma, para poder deshacerlas sin volver a buscar. Las
 pistas sin BPM aparecen en un panel donde se les puede poner uno.
 
+### Puntos de mezcla
+
+Muchas pistas terminan con un fundido largo o segundos de silencio, y algunas empiezan con silencio. Si el fundido
+entre pistas ocupa justo los últimos segundos del archivo, se mezcla el silencio de una con el arranque de la otra y
+no se oye ninguna transición (medido con pistas reales de Audius: la saliente estaba a −13, −26, −43 o −52 dB
+respecto a su cuerpo durante el fundido). Por eso el reproductor no usa el final del archivo, sino dónde deja de
+oírse:
+
+- `mixPoints` (`packages/analysis`) mide el nivel cada medio segundo. La referencia es el percentil 70 de esos
+  niveles, así que las intros, los cortes y los finales suaves no la mueven. **Entrada:** primer momento a −30 dB o
+  más (salta el silencio inicial). **Salida:** último momento en que el nivel, suavizado en 2 s, sigue a −12 dB o
+  más (antes del fundido de salida y del silencio final).
+- `AnalyzingBeatSource` los calcula al decodificar cada pista (la que suena y la siguiente), con o sin «Cuadrar
+  golpes», y mide las rejillas en esos puntos.
+- `MixPlayer` termina cada pista en `min(cueOut, duración real, salida)` y empieza la siguiente en
+  `max(cueIn, entrada)`. Sin análisis (pista aún no decodificada o fallo), sigue el plan como antes.
+- Así cada pista dura unos segundos menos que en el plan y la sesión acaba un poco antes que su hora prevista; la
+  sesión continua no se ve afectada.
+- En la aplicación de escritorio, `backgroundThrottling: false` mantiene el reloj del reproductor a 10 Hz aunque la
+  ventana esté minimizada.
+
 ### Cuadrar golpes (fase 5)
 
 Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), cada fundido cae en el golpe:
@@ -479,6 +500,7 @@ manuales mandan siempre.
 | D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)        |
 | D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`) |
 | D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo    |
+| D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                            |
 
 ## Riesgos y preguntas abiertas
 
