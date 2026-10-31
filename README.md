@@ -55,10 +55,22 @@ siguiente, y salta el fundido de salida y el silencio final de una y el silencio
 transición mezcla dos pistas que se oyen, en vez de la cola de una con el arranque de la otra. Para mezclas más
 largas, sube el fundido en «Ajustes avanzados» (16 a 30 s quedan bien en música electrónica).
 
+**Transiciones:** BatiDJ elige para cada cambio de pista una de las cinco técnicas básicas de un DJ, según lo que
+sabe de las dos pistas, y la barra muestra cuál va a usar:
+
+- **Cambio de bajos**: entre house, techno, trance o disco con tempos que se pueden cuadrar. La siguiente entra sin
+  graves, se intercambian los bajos en un golpe y la anterior se apaga.
+- **Mezcla de una frase**: otros tempos que se pueden cuadrar; las dos suenan juntas 8 compases.
+- **Final a final**: si una pista acaba limpia y la siguiente arranca con fuerza.
+- **Corte**: entre canciones (urbano, latino, pop, rock…) de tempos distintos cuando la siguiente arranca con fuerza;
+  cambio instantáneo en el golpe.
+- **Fundido**, en cualquier otro caso o si hay dudas: la anterior baja de golpe y se apaga despacio, y la siguiente
+  entra a volumen pleno en un golpe.
+
 **Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): BatiDJ analiza en segundo plano el
-principio y el final de las próximas pistas y, en cada fundido, ajusta el tempo de la que entra (hasta ±8 %, sin
+principio y el final de las próximas pistas y, en las mezclas de una frase y los cambios de bajos, ajusta el tempo de la que entra (hasta ±8 %, sin
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos
-están demasiado lejos, hace un fundido normal. Descarga cada pista de Audius una vez más para analizarla.
+están demasiado lejos, usa otra transición. Descarga cada pista de Audius una vez más para analizarla.
 
 Las pistas de tu carpeta sin BPM aparecen en «Pistas sin BPM» con un botón **Calcular** (o «Calcular todas»): el
 servidor escucha el audio y la pista entra en el plan.

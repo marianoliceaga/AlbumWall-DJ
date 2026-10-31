@@ -9,6 +9,13 @@ export interface MixPoints {
    * A crossfade that ends here blends two audible tracks instead of a fade-out with silence.
    */
   outSec: number;
+  /** First moment the track plays at its full level: a track that starts with a bang has it near `inSec`. */
+  loudSec: number;
+  /**
+   * Where the sound really stops (trailing silence skipped). Close to `outSec` when the track ends
+   * cleanly instead of fading out.
+   */
+  endSec: number;
 }
 
 export interface MixPointOptions {
@@ -52,6 +59,9 @@ export function mixPoints(
   const first = rms.findIndex((v) => v >= startLevel);
 
   const endLevel = reference * 10 ** (outDb / 20);
+  const loud = rms.findIndex((v) => v >= endLevel);
+  let sounding = count - 1;
+  while (sounding > 0 && (rms[sounding] as number) < startLevel) sounding--;
   let last = -1;
   for (let w = count - 1; w >= 0 && last < 0; w--) {
     let sum = 0;
@@ -64,5 +74,11 @@ export function mixPoints(
   while (last > first && (rms[last] as number) < endLevel / 4) last--;
   const inSec = first * WINDOW_SEC;
   const outSec = (last + 1) * WINDOW_SEC;
-  return outSec - inSec >= MIN_PLAYABLE_SEC ? { inSec, outSec } : undefined;
+  if (outSec - inSec < MIN_PLAYABLE_SEC) return undefined;
+  return {
+    inSec,
+    outSec,
+    loudSec: Math.max(inSec, loud * WINDOW_SEC),
+    endSec: Math.max(outSec, (sounding + 1) * WINDOW_SEC),
+  };
 }

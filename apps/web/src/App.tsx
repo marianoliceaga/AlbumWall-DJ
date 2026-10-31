@@ -173,8 +173,8 @@ export function App() {
               <h2>Tu sesión aparecerá aquí</h2>
               <p className="muted">
                 Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión». BatiDJ
-                buscará pistas, las ordenará para que el BPM siga la curva y las reproducirá con
-                fundidos.
+                buscará pistas, las ordenará para que el BPM siga la curva y las mezclará como un
+                DJ.
               </p>
             </div>
           )}

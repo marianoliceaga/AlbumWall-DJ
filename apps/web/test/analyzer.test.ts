@@ -1,7 +1,7 @@
 import { analyzeAudio, type TrackAnalysis } from '@batidj/analysis';
 import { playbackTimeline, type MixPlan } from '@batidj/core';
 import { describe, expect, it } from 'vitest';
-import { AnalyzingBeatSource, gridFrom, UnplayableError } from '../src/player/analyzer';
+import { AnalyzingBeatSource, gridFrom, UnplayableError, WINDOW_SEC } from '../src/player/analyzer';
 import { drums, RATE } from '../../../packages/analysis/test/synth';
 
 const analysis = (extra: Partial<TrackAnalysis>): TrackAnalysis => ({
@@ -89,7 +89,7 @@ describe('AnalyzingBeatSource', () => {
       async (audio, preferredBpm) =>
         analyzeAudio(audio.channels, audio.sampleRate, {
           startSec: 0,
-          windowSec: 30,
+          windowSec: WINDOW_SEC,
           ...(preferredBpm ? { preferredBpm } : {}),
         }),
     );
@@ -102,7 +102,7 @@ describe('AnalyzingBeatSource', () => {
     await source.idle();
     expect(decoded).toEqual(['/audio/0', '/audio/1']);
     const out = source.grid(a, 'out');
-    expect(out?.fromSec).toBe(30);
+    expect(out?.fromSec).toBe(60 - WINDOW_SEC);
     expect(Math.abs((out?.bpm ?? 0) - 126)).toBeLessThan(0.15);
     // Beats of the synthetic track fall at 0.25 + n × 60/126.
     const period = 60 / 126;
@@ -120,7 +120,7 @@ describe('AnalyzingBeatSource', () => {
         return { channels: [audio], sampleRate: RATE };
       },
       async (audio) =>
-        analyzeAudio(audio.channels, audio.sampleRate, { startSec: 0, windowSec: 30 }),
+        analyzeAudio(audio.channels, audio.sampleRate, { startSec: 0, windowSec: WINDOW_SEC }),
     );
     const [a] = playbackTimeline(plan());
     if (!a) throw new Error('no timeline');

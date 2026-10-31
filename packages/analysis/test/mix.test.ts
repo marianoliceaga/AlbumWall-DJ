@@ -22,12 +22,18 @@ describe('mixPoints', () => {
     // A linear fade reaches −12 dB (a quarter of the level) three quarters of the way through.
     expect(points?.outSec).toBeGreaterThan(3 + 60 + 20 * 0.6);
     expect(points?.outSec).toBeLessThan(3 + 60 + 20 * 0.85);
+    // Loud at once, and sounding until the fade has almost reached silence (−30 dB).
+    expect(points?.loudSec).toBeCloseTo(3, 0);
+    expect(points?.endSec).toBeGreaterThan(3 + 60 + 20 * 0.9);
+    expect(points?.endSec).toBeLessThan(3 + 60 + 20 + 0.6);
   });
 
   it('keeps the whole track when it plays at full level to the end', () => {
     const points = mixPoints([track(0, 60, 0, 0)], RATE);
     expect(points?.inSec).toBe(0);
     expect(points?.outSec).toBeGreaterThan(59);
+    // A clean ending: the sound stops right where the track stops being loud.
+    expect((points?.endSec ?? 0) - (points?.outSec ?? 0)).toBeLessThan(1);
   });
 
   it('is not fooled by a quiet intro or a short break', () => {
@@ -36,6 +42,7 @@ describe('mixPoints', () => {
     for (let i = 40 * RATE; i < 44 * RATE; i++) signal[i] = 0; // 4 s break
     const points = mixPoints([signal], RATE);
     expect(points?.inSec).toBe(0);
+    expect(points?.loudSec).toBeCloseTo(10, 0);
     expect(points?.outSec).toBeGreaterThan(89);
   });
 

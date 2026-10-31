@@ -33,7 +33,9 @@ recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para e
 - Los artistas pueden desactivar el acceso por API a sus pistas: esas no aparecen o no son reproducibles.
 - **Catálogo:** artistas independientes, fuerte en electrónica y hip hop; no tiene los catálogos de las grandes
   discográficas. Estilos sin género propio en Audius (reggaetón, nu disco, minimal…) se buscan como género padre +
-  texto (`Latin` + «reggaeton»).
+  texto (`Latin` + «reggaeton», `Techno` + «hypnotic», `House` + «tribal»). Cumbia villera, argentina y colombiana
+  tienen muy pocas pistas etiquetadas así (2–9 en octubre de 2026): se busca cumbia en general (`Latin` + «cumbia»);
+  en archivos locales sí se distinguen por etiqueta o carpeta.
 
 ## Archivos locales
 

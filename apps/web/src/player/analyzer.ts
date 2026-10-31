@@ -4,7 +4,7 @@ import type { BeatGrid } from './beats';
 import type { BeatSource } from './engine';
 
 /** Seconds analyzed at each end of a track: where its transitions happen. */
-export const WINDOW_SEC = 30;
+export const WINDOW_SEC = 40;
 /** Grids whose beat is less clear than this are not trusted for mixing. */
 export const MIN_BEAT_CONFIDENCE = 0.2;
 /** Largest disagreement with the catalog's BPM (after half/double) for a grid to count. */
