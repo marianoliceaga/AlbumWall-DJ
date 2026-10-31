@@ -43,7 +43,7 @@ Monorepo pnpm. Los paquetes internos exportan código TypeScript fuente (sin pas
 | `apps/server`       | Fastify: OAuth PKCE (el refresh token nunca sale del servidor), entrega de access tokens al SDK, API de candidatos y BPM, overrides manuales, borrado de caché; en producción sirve la web compilada                          | HTTP                                                               | 0 (esqueleto), 2–4 |
 | `apps/web`          | Vite + React: formulario y editor de segmentos, gráfica, lista del plan, reproductor (SDK), avisos. Ejecuta el planificador en el navegador para replanificar en < 1 s                                                        | Navegador                                                          | 0 (esqueleto), 3–4 |
 | `apps/cli`          | `batidj plan` (tabla o `--json`), `batidj play` (dispositivo Connect), `batidj login`                                                                                                                                         | Terminal                                                           | 0 (esqueleto), 1–3 |
-| `apps/desktop`      | Electron: arranca el servidor dentro de la aplicación y abre la web en una ventana; `.exe` portátil para Windows x64                                                                                                          | Ventana, disco                                                     | Escritorio         |
+| `apps/desktop`      | Electron: arranca el servidor dentro de la aplicación y abre la web en una ventana; `.exe` portátil e instalador para Windows x64                                                                                             | Ventana, disco                                                     | Escritorio         |
 
 Regla de dependencias: `core` no depende de nada del repo; `analysis` depende de `core`; `sources` depende de
 `core` y `analysis`; las apps dependen de `core`, `sources` (Node) o `analysis` (web). Ninguna app importa de otra, salvo `apps/desktop`,
@@ -431,11 +431,16 @@ Una envoltura de Electron alrededor de lo que ya existe: no hay código de inter
 - **Empaquetado:** esbuild junta el proceso principal y todas sus dependencias (Fastify, music-metadata,
   audio-decode y los paquetes del monorepo) en un único `dist/main.mjs` (ESM, unos 9 MB); los decodificadores de
   formatos que no están instalados se dejan fuera. electron-builder empaqueta ese archivo en `app.asar`, copia
-  `apps/web/dist` a `resources/web` y genera el `.exe` portátil (NSIS) para x64, de unos 100 MB.
+  `apps/web/dist` a `resources/web` y genera para x64 el `.exe` portátil (NSIS, unos 100 MB) y un instalador NSIS
+  de un clic por usuario (sin administrador; `%LOCALAPPDATA%\Programs\batidj`, accesos directos, desinstalador que
+  conserva los datos de `%APPDATA%\BatiDJ`). El instalador solo se genera en Windows o con Wine, porque NSIS
+  necesita ejecutar el instalador para crear el desinstalador.
 - **Comprobado** en Linux con Electron real bajo Xvfb, tanto sin empaquetar como empaquetado (misma configuración,
   destino Linux): generar sesión, calcular BPM, reproducir con golpes cuadrados, cambiar de carpeta desde el menú,
   datos dentro de `BatiDJ-datos`. El `.exe` de Windows se compiló e inspeccionó (contenido de `app.asar` y
-  `resources/`), pero no se pudo ejecutar en este entorno (no hay Windows ni Wine).
+  `resources/`), pero no se pudo ejecutar en este entorno (no hay Windows ni Wine). El workflow `desktop.yml` lo
+  comprueba en Windows real: arranca el portátil, instala en silencio el instalador, arranca la aplicación instalada
+  y la desinstala.
 
 ## Calidad
 
