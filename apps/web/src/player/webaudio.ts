@@ -1,19 +1,39 @@
 import { crossfadeGains } from '@batidj/core';
 import type { Deck, Ticker } from './engine';
+import { fadeOutCurve, type GainCurve } from './transitions';
 
 const CURVE_POINTS = 64;
+/** Low EQ "kill": a shelf under the bassline and kick, turned all the way down. */
+const LOW_CUT_HZ = 200;
+const LOW_CUT_DB = -30;
+/** Time constant of a twist of the low EQ knob: quick, without clicks. */
+const KNOB_SEC = 0.015;
 
-/** A deck on an <audio> element routed through a Web Audio gain node, so fades run on the audio clock. */
+/**
+ * A deck on an <audio> element routed through a low-shelf filter (the mixer's low EQ) and a gain
+ * node, so that fades, switches and bass swaps run on the audio clock.
+ */
 class WebAudioDeck implements Deck {
   private readonly audio = new Audio();
+  private readonly lowShelf: BiquadFilterNode;
   private readonly gain: GainNode;
+  /** Level the gain is at, or heading to, after what has been scheduled. */
+  private level = 1;
   private errorListener: (() => void) | undefined;
 
   constructor(private readonly context: AudioContext) {
     this.audio.crossOrigin = 'anonymous';
     this.audio.preload = 'auto';
+    this.lowShelf = context.createBiquadFilter();
+    this.lowShelf.type = 'lowshelf';
+    this.lowShelf.frequency.value = LOW_CUT_HZ;
+    this.lowShelf.gain.value = 0;
     this.gain = context.createGain();
-    context.createMediaElementSource(this.audio).connect(this.gain).connect(context.destination);
+    context
+      .createMediaElementSource(this.audio)
+      .connect(this.lowShelf)
+      .connect(this.gain)
+      .connect(context.destination);
     this.audio.addEventListener('error', () => {
       if (this.audio.getAttribute('src')) this.errorListener?.();
     });
@@ -46,7 +66,10 @@ class WebAudioDeck implements Deck {
 
   stop(): void {
     this.audio.pause();
-    this.gain.gain.cancelScheduledValues(this.context.currentTime);
+    const now = this.context.currentTime;
+    this.gain.gain.cancelScheduledValues(now);
+    this.lowShelf.gain.cancelScheduledValues(now);
+    this.lowShelf.gain.setValueAtTime(0, now);
     if (this.audio.getAttribute('src')) {
       this.audio.removeAttribute('src');
       this.audio.load();
@@ -69,6 +92,7 @@ class WebAudioDeck implements Deck {
     const now = this.context.currentTime;
     this.gain.gain.cancelScheduledValues(now);
     this.gain.gain.setValueAtTime(value, now);
+    this.level = value;
   }
 
   fade(direction: 'in' | 'out', durationSec: number): void {
@@ -81,6 +105,38 @@ class WebAudioDeck implements Deck {
     }
     this.gain.gain.cancelScheduledValues(now);
     this.gain.gain.setValueCurveAtTime(values, now, Math.max(0.01, durationSec));
+    this.level = direction === 'in' ? 1 : 0;
+  }
+
+  ramp(to: number, durationSec: number, delaySec: number, curve: GainCurve): void {
+    const values = (from: number) => {
+      const out = new Float32Array(CURVE_POINTS);
+      for (let i = 0; i < CURVE_POINTS; i++) {
+        const p = i / (CURVE_POINTS - 1);
+        const left = curve === 'fade-out' ? fadeOutCurve(p) : 1 - p;
+        out[i] = to + (from - to) * left;
+      }
+      return out;
+    };
+    const duration = Math.max(0.01, durationSec);
+    const start = this.context.currentTime + Math.max(0, delaySec);
+    const param = this.gain.gain;
+    try {
+      param.cancelScheduledValues(start);
+      param.setValueCurveAtTime(values(this.level), start, duration);
+    } catch {
+      // It would overlap a curve still running: start from wherever the gain is now.
+      const now = this.context.currentTime;
+      param.cancelScheduledValues(now);
+      param.setValueCurveAtTime(values(param.value), now, duration);
+    }
+    this.level = to;
+  }
+
+  setLowCut(on: boolean, delaySec: number): void {
+    const at = this.context.currentTime + Math.max(0, delaySec);
+    this.lowShelf.gain.cancelScheduledValues(at);
+    this.lowShelf.gain.setTargetAtTime(on ? LOW_CUT_DB : 0, at, KNOB_SEC);
   }
 
   setRate(rate: number): void {

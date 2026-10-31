@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { MixPoints } from '@batidj/analysis';
 import type { MixPlan, PlanEntry, ProviderId } from '@batidj/core';
 import { MixPlayer, type BeatSource, type Deck, type PlayerState } from '../src/player/engine';
 
@@ -19,6 +20,11 @@ class FakeDeck implements Deck {
   readonly rates: number[] = [];
   seeks = 0;
   readonly fades: [string, 'in' | 'out', number][] = [];
+  /** Scheduled gain moves: [url, target, seconds, delay, curve]. */
+  readonly ramps: [string, number, number, number, string][] = [];
+  /** Low EQ changes: [url, on, delay]. */
+  readonly lowCuts: [string, boolean, number][] = [];
+  lowCut = false;
   private errorListener: (() => void) | undefined;
 
   load(url: string) {
@@ -60,6 +66,14 @@ class FakeDeck implements Deck {
   fade(direction: 'in' | 'out', durationSec: number) {
     this.fades.push([this.url ?? '', direction, durationSec]);
     this.gain = direction === 'in' ? 1 : 0.0001;
+  }
+  ramp(to: number, durationSec: number, delaySec: number, curve: string) {
+    this.ramps.push([this.url ?? '', to, durationSec, delaySec, curve]);
+    this.gain = to;
+  }
+  setLowCut(on: boolean, delaySec: number) {
+    this.lowCuts.push([this.url ?? '', on, delaySec]);
+    this.lowCut = on;
   }
   setRate(rate: number) {
     this.rateValue = rate;
@@ -166,27 +180,33 @@ async function setup(plan: MixPlan, beats?: BeatSource, latencySec = 0) {
 }
 
 describe('MixPlayer', () => {
-  it('crossfades consecutive tracks and ends after the last fade', async () => {
+  it('fades into each track (the default transition) and ends after the last one', async () => {
     const { player, decks, states, run, flush } = await setup(
       planOf([entry(0, 'audius'), entry(1, 'local'), entry(2, 'audius')], 8),
     );
     await player.play();
     await flush();
-    let maxTogether = 0;
     let overlapSteps = 0;
     await run(600, (sounding) => {
-      maxTogether = Math.max(maxTogether, sounding.length);
       if (sounding.length === 2) overlapSteps++;
     });
-    expect(maxTogether).toBe(2);
-    expect(overlapSteps * 0.1).toBeGreaterThan(14);
-    expect(overlapSteps * 0.1).toBeLessThan(17);
-    const fadeIns = decks.flatMap((d) => d.fades).filter(([, dir]) => dir === 'in');
-    expect(fadeIns.map(([url, , s]) => [url, s]).sort()).toEqual([
-      ['https://audio/1', 8],
-      ['https://audio/2', 8],
+    const ramps = decks
+      .flatMap((d) => d.ramps)
+      .map(([url, to, sec, , curve]) => [url, to, sec, curve])
+      .sort((x, y) => String(x).localeCompare(String(y)));
+    // Each outgoing track drops and fades over the 8 s crossfade; the next one comes in at full
+    // volume three quarters of the way through, so they only overlap for the last 2 s.
+    expect(ramps).toEqual([
+      ['https://audio/0', 0, 8, 'fade-out'],
+      ['https://audio/1', 0, 8, 'fade-out'],
+      ['https://audio/1', 1, 0.02, 'linear'],
+      ['https://audio/2', 1, 0.02, 'linear'],
     ]);
-    expect(states.at(-1)?.status).toBe('ended');
+    expect(overlapSteps * 0.1).toBeGreaterThan(3.5);
+    expect(overlapSteps * 0.1).toBeLessThan(4.5);
+    expect(states.some((s) => s.nextTransition === 'fade')).toBe(true);
+    expect(states.some((s) => s.transition === 'fade')).toBe(true);
+    expect(states.at(-1)).toMatchObject({ status: 'ended', transition: undefined });
   });
 
   it('never overlaps a track whose provider forbids it', async () => {
@@ -449,10 +469,10 @@ describe('MixPlayer mix points', () => {
   const cues: BeatSource = {
     prepare: () => {},
     grid: () => undefined,
-    cues: () => ({ inSec: 5, outSec: 180 }),
+    cues: () => ({ inSec: 5, outSec: 180, loudSec: 20, endSec: 195 }),
   };
 
-  it('ends the crossfade where the outgoing track stops being audible', async () => {
+  it('ends the transition where the outgoing track stops being audible', async () => {
     const { player, decks, run, flush } = await setup(
       planOf([entry(0, 'local'), entry(1, 'local')], 8),
       cues,
@@ -462,23 +482,26 @@ describe('MixPlayer mix points', () => {
     const [a, b] = decks as [FakeDeck, FakeDeck];
     // Starts past the leading silence.
     expect(a.pos).toBe(5);
-    let handOverAt: number | undefined;
-    let overlapEndAt: number | undefined;
+    let fadeAt: number | undefined;
+    let beganAt: number | undefined;
+    let releasedAt: number | undefined;
+    let inAtEntry: number | undefined;
     await run(200, () => {
-      if (handOverAt === undefined && b.playing) handOverAt = a.pos;
-      if (handOverAt !== undefined && overlapEndAt === undefined && !a.playing)
-        overlapEndAt = b.pos;
+      const ramp = a.ramps[0];
+      if (fadeAt === undefined && ramp) fadeAt = a.pos + (ramp[3] ?? 0);
+      if (beganAt === undefined && b.playing) beganAt = a.pos;
+      if (inAtEntry === undefined && b.gain === 1 && b.playing) inAtEntry = b.pos;
+      if (beganAt !== undefined && releasedAt === undefined && !a.playing) releasedAt = b.pos;
     });
     // The 8 s fade runs from 172 s to 180 s of the outgoing track, not into its fade-out (192–200 s).
-    expect(handOverAt).toBeCloseTo(172, 0);
-    expect(overlapEndAt).toBeCloseTo(5 + 8, 0);
-    expect(decks.flatMap((d) => d.fades).map(([url, dir, s]) => [url, dir, s])).toEqual([
-      ['https://audio/0', 'out', 8],
-      ['https://audio/1', 'in', 8],
-    ]);
+    expect(fadeAt).toBeCloseTo(172, 1);
+    // The next track starts silently 1.5 s early, to sound from its audible start (5 s) at 178 s.
+    expect(beganAt).toBeCloseTo(176.5, 0);
+    expect(inAtEntry).toBeCloseTo(5, 0);
+    expect(releasedAt).toBeCloseTo(7, 0);
   });
 
-  it('follows the plan when nothing is known about the audio', async () => {
+  it('fades on the plan when nothing is known about the audio', async () => {
     const { player, decks, run, flush } = await setup(
       planOf([entry(0, 'local'), entry(1, 'local')], 8),
       { prepare: () => {}, grid: () => undefined },
@@ -487,11 +510,164 @@ describe('MixPlayer mix points', () => {
     await flush();
     const [a, b] = decks as [FakeDeck, FakeDeck];
     expect(a.pos).toBe(0);
-    let handOverAt: number | undefined;
+    let fadeAt: number | undefined;
+    let beganAt: number | undefined;
     await run(200, () => {
-      if (handOverAt === undefined && b.playing) handOverAt = a.pos;
+      const ramp = a.ramps[0];
+      if (fadeAt === undefined && ramp) fadeAt = a.pos + (ramp[3] ?? 0);
+      if (beganAt === undefined && b.playing) beganAt = a.pos;
     });
-    expect(handOverAt).toBeCloseTo(192, 0);
+    expect(fadeAt).toBeCloseTo(192, 1);
+    expect(beganAt).toBeCloseTo(198, 0);
+  });
+});
+
+/** An entry whose track has these styles. */
+function styled(e: PlanEntry, styles: string[]): PlanEntry {
+  return { ...e, track: { ...e.track, styles } };
+}
+
+/** Grids from knownGrids plus mix points per track id. */
+function analyzed(
+  bpms: Record<string, { bpm: number; offsetSec: number }>,
+  points: Record<string, MixPoints>,
+): BeatSource {
+  return { ...knownGrids(bpms), cues: (item) => points[item.entry.track.id] };
+}
+
+/** First scheduled move to `to` on a deck, as [deck position when it lands, ramp]. */
+function landing(deck: FakeDeck, at: number[], to: number): number | undefined {
+  const i = deck.ramps.findIndex((r) => r[1] === to);
+  return i < 0 ? undefined : at[i];
+}
+
+describe('MixPlayer transitions', () => {
+  const house = { t0: { bpm: 128, offsetSec: 0.21 }, t1: { bpm: 125, offsetSec: 0.37 } };
+
+  it('swaps basslines between house tracks, on the beat', async () => {
+    const { player, decks, states, run, flush } = await setup(
+      planOf([styled(entry(0, 'local'), ['house']), styled(entry(1, 'local'), ['deep house'])], 8),
+      knownGrids(house),
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    let worst = 0;
+    let together = 0;
+    let swappedAt: number | undefined;
+    await run(215, () => {
+      if (a.playing && b.playing) {
+        together++;
+        worst = Math.max(worst, beatOffset(a, house.t0, b, house.t1));
+      }
+      if (swappedAt === undefined && a.lowCut) swappedAt = a.pos;
+    });
+    const beat = 60 / 128;
+    const x = 0.21 + Math.floor((200 - 0.21) / beat) * beat;
+    // 80 beats from start to end, the incoming bass cut until the swap 32 beats before the end.
+    expect(together * 0.1).toBeCloseTo(80 * beat, 0);
+    expect(worst).toBeLessThan(0.005);
+    expect(b.lowCuts.map(([, on]) => on)).toEqual([true, false]);
+    expect((swappedAt ?? 0) + (a.lowCuts.find(([, on]) => on)?.[2] ?? 0) * 1).toBeCloseTo(
+      x - 32 * beat,
+      1,
+    );
+    expect(states.some((s) => s.nextTransition === 'bass-swap')).toBe(true);
+    expect(states.some((s) => s.transition === 'bass-swap' && s.beatMatched)).toBe(true);
+    expect(b.lowCut).toBe(false);
+    expect(b.rateValue).toBe(1);
+  });
+
+  it('beatmixes other genres for one phrase', async () => {
+    const { player, states, run, flush } = await setup(
+      planOf([styled(entry(0, 'local'), ['pop']), styled(entry(1, 'local'), ['pop'])], 8),
+      knownGrids(house),
+    );
+    await player.play();
+    await flush();
+    await run(215);
+    expect(states.some((s) => s.transition === 'phrase' && s.beatMatched)).toBe(true);
+  });
+
+  it.each([0, 0.2])(
+    'cuts on the beat between songs whose tempos differ (start latency %s s)',
+    async (latency) => {
+      const grids = { t0: { bpm: 128, offsetSec: 0.21 }, t1: { bpm: 100, offsetSec: 0.1 } };
+      const points = {
+        t0: { inSec: 0, loudSec: 0, outSec: 190, endSec: 199 },
+        t1: { inSec: 0, loudSec: 0.5, outSec: 190, endSec: 199 },
+      };
+      const { player, decks, states, run, flush } = await setup(
+        planOf(
+          [styled(entry(0, 'local'), ['reggaeton']), styled(entry(1, 'local'), ['cumbia'])],
+          8,
+        ),
+        analyzed(grids, points),
+        latency,
+      );
+      await player.play();
+      await flush();
+      const [a, b] = decks as [FakeDeck, FakeDeck];
+      const beat = 60 / 128;
+      const x = 0.21 + Math.floor((190 - 0.21) / beat) * beat;
+      const aAt: number[] = [];
+      let inAtX: number | undefined;
+      await run(200, () => {
+        while (aAt.length < a.ramps.length) aAt.push(a.pos + (a.ramps[aAt.length]?.[3] ?? 0));
+        // Where the incoming track is when the outgoing one reaches x (both move at rate 1).
+        if (inAtX === undefined && a.pos >= x) inAtX = b.pos - (a.pos - x);
+      });
+      // The outgoing track goes, and the next one comes in, on the outgoing beat at x...
+      expect(landing(a, aAt, 0)).toBeCloseTo(x, 2);
+      expect(b.ramps.find((r) => r[1] === 1)).toBeDefined();
+      // ...on its own beat nearest to where it gets loud (0.7 s), whatever its start latency.
+      expect(inAtX).toBeCloseTo(0.7, 1);
+      expect(states.some((s) => s.transition === 'cut')).toBe(true);
+      expect(b.rates.every((r) => r === 1)).toBe(true);
+    },
+  );
+
+  it('plays a clean ending to its last beat and starts the next track with a bang', async () => {
+    const grids = { t0: { bpm: 120, offsetSec: 0 }, t1: { bpm: 90, offsetSec: 0 } };
+    const points = {
+      t0: { inSec: 0, loudSec: 0, outSec: 195.2, endSec: 196.1 },
+      t1: { inSec: 1, loudSec: 4, outSec: 190, endSec: 199 },
+    };
+    const { player, decks, states, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      analyzed(grids, points),
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    const bAt: number[] = [];
+    let releasedAt: number | undefined;
+    await run(200, () => {
+      while (bAt.length < b.ramps.length) bAt.push(b.pos + (b.ramps[bAt.length]?.[3] ?? 0));
+      if (releasedAt === undefined && b.playing && !a.playing) releasedAt = b.pos;
+    });
+    expect(states.some((s) => s.transition === 'end-to-end')).toBe(true);
+    // The outgoing track sounds until 196.1 s: the next one comes in on the following beat (196.5 s),
+    // at its first loud beat (4 s), skipping its quiet intro.
+    expect(landing(b, bAt, 1)).toBeCloseTo(4, 1);
+    expect(releasedAt).toBeCloseTo(4, 0);
+  });
+
+  it('brings the next track in at once when skipping while it is still silent', async () => {
+    const { player, decks, run, flush } = await setup(
+      planOf([styled(entry(0, 'local'), ['techno']), styled(entry(1, 'local'), ['techno'])], 8),
+      knownGrids(house),
+    );
+    await player.play();
+    await flush();
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    await run(165);
+    expect(b.playing && b.gain === 0).toBe(true);
+    player.skip();
+    expect(player.snapshot.index).toBe(1);
+    expect(b.fades.map(([, dir, sec]) => [dir, sec])).toEqual([['in', 2]]);
+    expect(a.fades.map(([, dir, sec]) => [dir, sec])).toEqual([['out', 2]]);
+    expect(b.lowCut).toBe(false);
   });
 });
 
@@ -511,7 +687,7 @@ describe('MixPlayer replacements', () => {
     return { replace, calls };
   }
 
-  it('plays a replacement in the slot of a track that fails, fading in during the crossfade', async () => {
+  it('plays a replacement in the slot of a track that fails, fading in during the transition', async () => {
     const entries = [entry(0, 'audius'), entry(1, 'audius'), entry(2, 'local')];
     const { player, decks, states, run, flush } = await setup(planOf([...entries], 8));
     for (const d of decks) d.fails.add('https://audio/1');
@@ -530,11 +706,12 @@ describe('MixPlayer replacements', () => {
         (s) => s.notice === 'No se pudo reproducir «Tema 1»; en su lugar suena «Tema 7».',
       ),
     ).toBe(true);
-    // Still a crossfade: the replacement fades in while the first track fades out.
-    expect(together).toBeGreaterThan(50);
-    expect(
-      decks.flatMap((d) => d.fades).some(([url, dir]) => url === 'https://audio/7' && dir === 'in'),
-    ).toBe(true);
+    // The replacement fades in over what was left of the transition (2 s) while the first track
+    // fades out.
+    expect(together).toBeGreaterThan(15);
+    const fades = decks.flatMap((d) => d.fades).map(([url, dir]) => [url, dir]);
+    expect(fades).toContainEqual(['https://audio/7', 'in']);
+    expect(fades).toContainEqual(['https://audio/0', 'out']);
   });
 
   it('replaces the first track too', async () => {
@@ -594,10 +771,9 @@ describe('MixPlayer replacements', () => {
     // The first track keeps playing and the transition goes into the replacement as planned.
     expect(decks[0]?.url).toBe('https://audio/0');
     await run(200);
-    expect(decks.flatMap((d) => d.fades).map(([url, dir, s]) => [url, dir, s])).toContainEqual([
+    expect(decks.flatMap((d) => d.ramps).map(([url, to]) => [url, to])).toContainEqual([
       'https://audio/9',
-      'in',
-      8,
+      1,
     ]);
   });
 });

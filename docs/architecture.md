@@ -277,12 +277,13 @@ el fundido, así que las fronteras de tramo se mantienen con fundidos.
 `MixPlayer` reproduce el plan con **dos platos alternos**. No depende del DOM: los platos (`Deck`) y el reloj
 (`Ticker`) se inyectan, y los tests los simulan.
 
-- Cada 100 ms mira la posición del plato activo. Cuando quedan `fadeOutSec` segundos (o el MP3 real termina antes
-  de lo que decía el catálogo), arranca la siguiente pista en el otro plato desde su `cueInSec` y lanza un fundido
-  de igual potencia (`crossfadeGains`): coseno para la que sale y seno para la que entra.
-- Sin fundido permitido: para la pista y solo después arranca la siguiente.
+- Cada 100 ms mira la posición del plato activo y planifica la transición hacia la siguiente pista (una de las cinco
+  de [Transiciones](#transiciones)). Cuando llega su primer paso, la congela y la ejecuta.
+- Sin solape permitido (fuente que no lo admite o sesión con fundido 0): para la pista y solo después arranca la
+  siguiente.
 - Todo se guía por posiciones de plato, así que saltar, pausar o un arranque lento no descuadran las transiciones
-  siguientes. Saltar hace un fundido corto (2 s).
+  siguientes. Saltar hace un fundido corto (2 s) de igual potencia (`crossfadeGains`); si la siguiente pista ya
+  estaba preparándose en silencio, la hace entrar en vez de saltarla.
 - Pistas sin audio (catálogo sintético) se saltan.
 - **Pistas que no se pueden reproducir:** el motor pide un reemplazo (`Replacer`) para ese hueco. La sesión
   (`replaceUnplayable`) usa `swapEntry`, como el botón «Otra», con solo las candidatas que tienen audio, de
@@ -299,8 +300,10 @@ el fundido, así que las fronteras de tramo se mantienen con fundidos.
 
 ### Plato real (`webaudio.ts`)
 
-Un `<audio crossOrigin="anonymous">` conectado a un `GainNode` de Web Audio; los fundidos son curvas programadas
-con `setValueCurveAtTime` en el reloj de audio, así que suenan suaves aunque el navegador ralentice los
+Un `<audio crossOrigin="anonymous">` conectado a un filtro `lowshelf` (el ecualizador de graves: −30 dB por debajo
+de 200 Hz para quitar el bajo) y a un `GainNode` de Web Audio. Los fundidos y los cambios de volumen son curvas
+programadas con `setValueCurveAtTime` en el reloj de audio, y el motor las programa con 0,3 s de antelación para que
+caigan en el golpe exacto aunque el reloj del motor vaya a 10 Hz; así que suenan suaves aunque el navegador ralentice los
 temporizadores. El `AudioContext` se crea en el primer «Reproducir» (gesto del usuario, como exigen los
 navegadores). Audius sirve los MP3 con `Access-Control-Allow-Origin: *` (comprobado), requisito para pasarlos por
 Web Audio; los archivos locales llegan del mismo origen.
@@ -359,13 +362,57 @@ oírse:
   sesión continua no se ve afectada.
 - En la aplicación de escritorio, `backgroundThrottling: false` mantiene el reloj del reproductor a 10 Hz aunque la
   ventana esté minimizada.
+- `mixPoints` también da dónde la pista ya suena a nivel pleno (`loudSec`: arranca «con fuerza» si llega en 8 s o
+  menos) y dónde se apaga del todo (`endSec`: si está a 2 s o menos de la salida, la pista **acaba limpia**, sin
+  fundido de salida).
+
+### Transiciones
+
+`player/transitions.ts` elige y describe cada transición; el motor solo ejecuta el guion. Son las cinco técnicas
+básicas de un DJ:
+
+| Transición             | Qué hace                                                                                                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Fundido             | La saliente baja 6 dB de golpe y luego se apaga despacio durante el fundido de la sesión; a los tres cuartos entra la siguiente a volumen pleno, en un golpe de la saliente y en su primer golpe. Vale entre tempos y géneros distintos        |
+| 2. Final a final       | La saliente suena hasta su final limpio; la siguiente entra en el golpe siguiente, donde ya suena fuerte (salta una intro de hasta 8 s, como una edición de radio)                                                                             |
+| 3. Corte               | En el último golpe antes de que la saliente empiece a apagarse, cambio instantáneo a la siguiente, también desde donde suena fuerte                                                                                                            |
+| 4. Mezcla de una frase | Con los tempos cuadrados: la siguiente arranca en silencio 4 compases para engancharse, suenan juntas 8 compases (cada una a −3 dB, como el crossfader en el centro) y la saliente se va en 1 compás                                           |
+| 5. Cambio de bajos     | Con los tempos cuadrados: 4 compases en silencio, 8 compases con la entrante sin graves, cambio de bajos en el golpe (graves a la entrante, fuera de la saliente) y 8 compases más en los que la saliente, sin bajo, se apaga en los 4 últimos |
+
+**Cuál usar** (`preferredTransitions`), de mejor a peor; si una no cabe en lo que queda de la saliente se pasa a la
+siguiente, y el fundido siempre cabe (se acorta si hace falta):
+
+1. Tempos que se pueden cuadrar (rejillas de las dos, «Cuadrar golpes» activado, ±8 %) entre géneros de bombo a
+   negras (house y sus variantes, techno y sus variantes, trance, disco, electro): **cambio de bajos**, y si no cabe,
+   **mezcla de una frase**.
+2. Saliente que acaba limpia y entrante que arranca con fuerza: **final a final** (antes que una mezcla de canciones,
+   cuyas voces chocarían).
+3. Otros tempos que se pueden cuadrar: **mezcla de una frase**.
+4. Canciones (urbano, latino, pop, rock, funk…) con rejillas conocidas cuya entrante arranca con fuerza, aunque los
+   tempos no cuadren: **corte**.
+5. Todo lo demás, y siempre que falte análisis o haya dudas: **fundido**.
+
+Detalles:
+
+- Todos los puntos del guion son posiciones de la saliente, contados en golpes hacia atrás desde su último golpe
+  audible; así un arranque lento o una pausa no los descolocan. Las frases se cuentan desde ese golpe: BatiDJ conoce
+  los golpes, no dónde empieza cada compás.
+- La entrante arranca siempre un poco antes y en silencio (1,5 s, o lo que permita el principio del archivo; 4
+  compases en las mezclas cuadradas) y se corrige saltando mientras no suena, para estar en su sitio exacto cuando se
+  oye. Medido en tests con platos que tardan 0,2 s en arrancar.
+- El fundido de la sesión («Ajustes avanzados») es la duración del fundido (#1). Las demás duran lo que piden sus
+  compases: un cambio de bajos a 125 BPM son 38 s y un corte, ninguno. Como el planificador cuenta el fundido de
+  la sesión en cada transición, la duración real de la sesión se separa algo de la prevista (más corta con mezclas
+  largas, más larga con cortes).
+- La barra muestra la transición en curso y la próxima prevista (puede cambiar mientras se analiza el audio).
 
 ### Cuadrar golpes (fase 5)
 
-Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), cada fundido cae en el golpe:
+Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), las mezclas de una frase y los cambios
+de bajos van con los golpes cuadrados (las demás transiciones usan las rejillas solo para entrar en un golpe):
 
 1. **Rejillas.** `AnalyzingBeatSource` (`player/analyzer.ts`) prepara la pista que suena y la siguiente: descarga el
-   audio, lo decodifica con `decodeAudioData` a 22 050 Hz y analiza en un Web Worker los 30 s del principio
+   audio, lo decodifica con `decodeAudioData` a 22 050 Hz y analiza en un Web Worker los 40 s del principio
    (`cueInSec`) y los del final (antes de `cueOutSec`), donde ocurren las transiciones. `gridFrom` descarta
    resultados poco claros (fiabilidad < 0,2) o que contradicen el BPM del catálogo en más de un 4 % (tras
    mitad/doble). Si algo falla, esa transición es un fundido normal.
@@ -376,10 +423,10 @@ Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), cada
    las dos rejillas tienen patrón rítmico, `alignPatterns` decide si la entrante estaba medio golpe desplazada
    (bombo con bombo, charles con charles).
 4. **Enganche.** Cada 100 ms se mide el desfase con las posiciones de los dos platos. Mientras la entrante aún
-   suena baja (el primer 20 % del fundido) se corrige saltando, apuntando por delante lo que tardó el salto anterior
+   está en silencio (sus 4 primeros compases) se corrige saltando, apuntando por delante lo que tardó el salto anterior
    en sonar; después, solo con pequeños empujones de velocidad (±1 %, con una banda muerta de 4 ms para no
    perseguir el temblor del reloj).
-5. **Vuelta.** Al terminar el fundido, la pista nueva vuelve poco a poco (0,25 % por segundo) a su tempo propio, que
+5. **Vuelta.** Al terminar la mezcla, la pista nueva vuelve poco a poco (0,25 % por segundo) a su tempo propio, que
    es el que ha planificado el planificador.
 
 La barra muestra «golpes cuadrados» y el ajuste de tempo en curso. Medido en Chromium con bucles de batería de
@@ -517,6 +564,7 @@ manuales mandan siempre.
 | D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`) |
 | D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo    |
 | D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                            |
+| D28 | Cinco transiciones de DJ elegidas por pista (tempos, géneros, final limpio, arranque fuerte), con el fundido por defecto | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre            |
 
 ## Riesgos y preguntas abiertas
 

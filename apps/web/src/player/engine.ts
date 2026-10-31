@@ -1,13 +1,17 @@
 import { playbackTimeline, type MixPlan, type TimelineItem } from '@batidj/core';
 import type { MixPoints } from '@batidj/analysis';
+import { gridCovers, matchBeats, type BeatGrid } from './beats';
 import {
-  alignedStart,
-  gridCovers,
-  matchBeats,
-  phaseErrorSec,
-  type BeatGrid,
-  type BeatMatch,
-} from './beats';
+  endsCleanly,
+  firstAt,
+  LOOKAHEAD_SEC,
+  planTransition,
+  type GainCurve,
+  type Script,
+  type Step,
+  type TransitionContext,
+  type TransitionKind,
+} from './transitions';
 
 /** One audio channel. The real one wraps an <audio> element and a Web Audio gain node. */
 export interface Deck {
@@ -29,6 +33,10 @@ export interface Deck {
   setGain(value: number): void;
   /** Equal-power fade from the current gain; `in` rises to 1, `out` falls to 0. */
   fade(direction: 'in' | 'out', durationSec: number): void;
+  /** Moves the gain to `to` over `durationSec` along `curve`, starting `delaySec` from now. */
+  ramp(to: number, durationSec: number, delaySec: number, curve: GainCurve): void;
+  /** Removes or restores the bass `delaySec` from now, like a mixer's low EQ turned all the way down. */
+  setLowCut(on: boolean, delaySec: number): void;
   /** Playback speed (1 = as recorded); the pitch is kept. */
   setRate(rate: number): void;
   rate(): number;
@@ -76,6 +84,10 @@ export interface PlayerState {
   beatMatched: boolean;
   /** Tempo change applied to the current track, in percent (0 = as recorded). */
   tempoPct: number;
+  /** Transition under way, if any. */
+  transition?: TransitionKind | undefined;
+  /** Transition planned into the next track (it may still change as its audio gets analyzed). */
+  nextTransition?: TransitionKind | undefined;
   /** User-facing notice (Spanish) raised by this change only, e.g. a track that was skipped. */
   notice?: string;
 }
@@ -85,13 +97,17 @@ interface Active {
   deck: Deck;
 }
 
-/** A beat-matched crossfade in progress. */
-interface Sync {
-  outDeck: Deck;
-  inDeck: Deck;
-  outGrid: BeatGrid;
-  match: BeatMatch;
-  fadeSec: number;
+/** A transition being played from its script (see transitions.ts). */
+interface Mix {
+  script: Script;
+  /** Entry coming in, and the track the script was made for. */
+  next: number;
+  trackId: string;
+  from: Active;
+  /** The incoming entry, once it started. */
+  to?: Active;
+  /** Steps already handed to the decks. */
+  applied: number;
   /** Set once the incoming track is playing. */
   started: boolean;
   ticks: number;
@@ -109,10 +125,9 @@ const TICK_SEC = TICK_MS / 1000;
 /** Fade used when the user skips: quick, whatever the planned crossfade. */
 const SKIP_FADE_SEC = 2;
 /**
- * Beat matching. While the incoming track is still quiet (the first part of its fade) a phase
- * error is fixed by jumping; after that only by nudging its speed, like a DJ touching the jog wheel.
+ * Keeping the incoming track in place. While it is still silent an error is fixed by jumping;
+ * after that, in beatmixes, only by nudging its speed, like a DJ touching the jog wheel.
  */
-const QUIET_SHARE = 0.2;
 const SEEK_ERROR_SEC = 0.03;
 const MAX_SEEKS = 3;
 const MAX_LEAD_SEC = 0.5;
@@ -130,21 +145,23 @@ const DEAD_BAND_SEC = 0.004;
 const RETURN_PER_SEC = 0.0025;
 
 /**
- * Plays a MixPlan on two alternating decks. Transitions follow playbackTimeline: a crossfade when
- * both tracks' providers allow overlap, and a clean hand-over (the next track starts only after the
- * previous one stopped) otherwise. Everything is driven by deck positions, so skipping or a slow
- * start never breaks the following transitions. Tracks without audio are skipped.
+ * Plays a MixPlan on two alternating decks. When both tracks' providers allow overlap and the
+ * session has a crossfade, each transition is one of the five in transitions.ts, chosen from what
+ * the analysis says about both tracks (fade when in doubt); otherwise the next track starts when
+ * the previous one ends. Everything is driven by deck positions, so skipping or a slow start never
+ * breaks the following transitions. Tracks without audio are skipped.
  */
 export class MixPlayer {
   private items: TimelineItem[] = [];
   private readonly decks: [Deck, Deck];
   private freeDeck = 0;
   private current: Active | undefined;
-  /** The entry fading out during a crossfade. */
+  /** The entry on its way out during a transition. */
   private outgoing: Active | undefined;
   private cancelTicker: (() => void) | undefined;
-  private sync: Sync | undefined;
-  /** Deck easing back to rate 1 after a beat-matched transition. */
+  /** The transition under way, from the moment its first step is due. */
+  private mix: Mix | undefined;
+  /** Deck easing back to rate 1 after a beatmix. */
   private returning: Deck | undefined;
   private beatSync = true;
   private replacer: Replacer | undefined;
@@ -177,7 +194,7 @@ export class MixPlayer {
     this.replacer = replacer;
   }
 
-  /** Beat-matched crossfades on or off (from the next transition on). */
+  /** Beatmixes (tempo matched to the outgoing track) on or off, from the next transition on. */
   setBeatSync(on: boolean): void {
     this.beatSync = on;
   }
@@ -192,6 +209,8 @@ export class MixPlayer {
       sessionSec: this.items[0]?.startSec ?? 0,
       beatMatched: false,
       tempoPct: 0,
+      transition: undefined,
+      nextTransition: undefined,
     });
   }
 
@@ -242,25 +261,45 @@ export class MixPlayer {
     this.emit({ status: 'paused' });
   }
 
-  /** Moves on to the next track now, with a short crossfade when overlap is allowed. */
+  /**
+   * Moves on to the next track now, with a short crossfade when overlap is allowed. If the next
+   * track was only getting ready (silent), it is brought in instead of skipped.
+   */
   skip(): void {
-    if (!this.current || this.state.status !== 'playing') return;
+    const current = this.current;
+    if (!current || this.state.status !== 'playing') return;
+    const mix = this.mix;
+    const silent = mix?.to !== undefined && mix.from.deck.position() < mix.script.audibleAt;
+    this.abandonMix();
+    if (silent && this.outgoing) {
+      this.outgoing.deck.fade('out', SKIP_FADE_SEC);
+      current.deck.fade('in', SKIP_FADE_SEC);
+      return;
+    }
     this.finishOutgoing();
-    const planned = this.current.item.fadeOutSec;
-    this.handOver(this.current, planned > 0 ? Math.min(SKIP_FADE_SEC, planned) : 0);
+    const planned = current.item.fadeOutSec;
+    this.handOver(current, planned > 0 ? Math.min(SKIP_FADE_SEC, planned) : 0);
   }
 
   stop(): void {
     this.stopTicker();
     this.stopDecks();
     if (this.state.status !== 'idle')
-      this.emit({ status: 'idle', index: 0, beatMatched: false, tempoPct: 0 });
+      this.emit({
+        status: 'idle',
+        index: 0,
+        beatMatched: false,
+        tempoPct: 0,
+        transition: undefined,
+        nextTransition: undefined,
+      });
   }
 
   /** One scheduler step; public so that tests can drive time by hand. */
   tick(): void {
     if (this.state.status !== 'playing') return;
     if (this.outgoing && this.reachedEnd(this.outgoing)) this.finishOutgoing();
+    if (this.mix) this.drive(this.mix);
     const current = this.current;
     if (!current) {
       if (!this.outgoing) this.finish();
@@ -270,20 +309,163 @@ export class MixPlayer {
     this.replaceUnplayableNext(current);
     const { item, deck } = current;
     const played = deck.position() - item.entry.cueInSec;
+    const mix = this.mix;
     this.emit({
       sessionSec: item.startSec + played,
-      beatMatched: this.sync?.started === true,
+      beatMatched: mix?.to !== undefined && mix.started && mix.script.matched,
       tempoPct: Math.round((deck.rate() - 1) * 1000) / 10,
+      transition: mix?.script.kind,
     });
+    if (!mix) this.advance(current);
+  }
+
+  /**
+   * Plans the transition out of the current entry and starts it once its first step is due. Until
+   * then it is planned again on every tick, so that it can use analysis that arrives late.
+   */
+  private advance(current: Active): void {
+    const { item, deck } = current;
+    const next = this.nextPlayable(item.index + 1);
     // Remaining wall-clock time: a track sped up to match the previous one ends sooner.
     const remaining = (this.endOf(current) - deck.position()) / deck.rate();
-    if (deck.ended() || remaining <= item.fadeOutSec) this.handOver(current, item.fadeOutSec);
+    if (next === undefined || item.fadeOutSec <= 0) {
+      this.announce(next === undefined ? undefined : 'end-to-end');
+      if (deck.ended() || remaining <= item.fadeOutSec) this.handOver(current, item.fadeOutSec);
+      return;
+    }
+    if (deck.ended()) {
+      this.handOver(current, 0);
+      return;
+    }
+    const incoming = this.items[next] as TimelineItem;
+    const script = planTransition(this.contextFor(current, incoming));
+    if (deck.position() < firstAt(script) - LOOKAHEAD_SEC * deck.rate()) {
+      this.announce(script.kind);
+      return;
+    }
+    this.returning = undefined;
+    this.mix = {
+      script,
+      next,
+      trackId: incoming.entry.track.id,
+      from: current,
+      applied: 0,
+      started: false,
+      ticks: 0,
+      seeks: 0,
+      leadSec: 0,
+    };
+    this.emit({ transition: script.kind, nextTransition: undefined });
+    this.drive(this.mix);
+  }
+
+  private announce(kind: TransitionKind | undefined): void {
+    if (this.state.nextTransition !== kind) this.emit({ nextTransition: kind });
+  }
+
+  /** What the transition from `from` into `item` can count on. */
+  private contextFor(from: Active, item: TimelineItem): TransitionContext {
+    const outCues = this.beats?.cues?.(from.item);
+    const inCues = this.beats?.cues?.(item);
+    const rate = from.deck.rate();
+    const end = this.endOf(from);
+    const hardEnd = Math.min(
+      from.item.entry.cueOutSec,
+      from.deck.duration() ?? Number.POSITIVE_INFINITY,
+    );
+    const outGrid = [this.beats?.grid(from.item, 'out'), this.beats?.grid(from.item, 'in')].find(
+      (g): g is BeatGrid => g !== undefined && gridCovers(g, end),
+    );
+    const inGrid = this.beats?.grid(item, 'in');
+    const match =
+      this.beatSync && outGrid && inGrid ? matchBeats(outGrid, rate, inGrid) : undefined;
+    return {
+      out: {
+        position: from.deck.position(),
+        rate,
+        end,
+        soundEnd: Math.min(hardEnd, outCues?.endSec ?? hardEnd),
+        hardEnd,
+        cleanEnding: endsCleanly(outCues),
+        grid: outGrid,
+        styles: from.item.entry.track.styles,
+      },
+      in: {
+        start: this.startOf(item),
+        loud: inCues?.loudSec,
+        end: Math.min(item.entry.cueOutSec, inCues?.outSec ?? Number.POSITIVE_INFINITY),
+        grid: inGrid,
+        styles: item.entry.track.styles,
+      },
+      match,
+      fadeSec: from.item.fadeOutSec,
+    };
+  }
+
+  /** Starts the incoming track and hands the steps that are due to the decks, ahead of time. */
+  private drive(mix: Mix): void {
+    const out = mix.from.deck;
+    const position = out.position();
+    const rate = out.rate();
+    const over = out.ended();
+    if (!mix.to && (over || position >= mix.script.beginAt)) this.beginMix(mix, position);
+    if (this.mix !== mix) return;
+    const horizon = position + LOOKAHEAD_SEC * rate;
+    const { steps } = mix.script;
+    while (mix.applied < steps.length) {
+      const step = steps[mix.applied] as Step;
+      if (!over && step.at > horizon) break;
+      const deck = step.deck === 'out' ? out : mix.to?.deck;
+      if (!deck) break;
+      this.apply(step, deck, over ? 0 : Math.max(0, (step.at - position) / rate));
+      mix.applied++;
+    }
+  }
+
+  private apply(step: Step, deck: Deck, delaySec: number): void {
+    if (step.gain) deck.ramp(step.gain.to, step.gain.sec, delaySec, step.gain.curve);
+    if (step.lowCut !== undefined) deck.setLowCut(step.lowCut, delaySec);
+  }
+
+  private beginMix(mix: Mix, position: number): void {
+    const { script, from } = mix;
+    const item = this.items[mix.next];
+    if (this.current?.deck !== from.deck) {
+      this.mix = undefined;
+      return;
+    }
+    if (item?.entry.track.id !== mix.trackId || !item.entry.track.streamUrl) {
+      // The plan changed under the transition (a replacement, a replan): crossfade into what is next.
+      const left = (script.endAt - position) / from.deck.rate();
+      this.abandonMix();
+      this.handOver(from, Math.max(1, Math.min(from.item.fadeOutSec, left)));
+      return;
+    }
+    this.finishOutgoing();
+    this.outgoing = from;
+    this.current = undefined;
+    const late = (Math.max(0, position - script.beginAt) / from.deck.rate()) * script.inRate;
+    void this.begin(mix.next, 0, 0, {
+      sec: script.inStart + late,
+      rate: script.inRate,
+      lowCut: script.inLowCut,
+    });
+    mix.to = this.current;
+  }
+
+  /** Drops the transition under way, giving both decks their bass back. */
+  private abandonMix(): void {
+    const mix = this.mix;
+    if (!mix) return;
+    this.mix = undefined;
+    mix.from.deck.setLowCut(false, 0);
+    mix.to?.deck.setLowCut(false, 0);
   }
 
   /**
    * Where the entry stops: its cue-out, the real end of the media, or (once analyzed) the point
-   * where it stops being clearly audible, whichever comes first. Ending crossfades there blends
-   * two audible tracks instead of one track's fade-out or trailing silence with the next.
+   * where it stops being clearly audible, whichever comes first. Transitions end there, blending two
+   * audible tracks instead of one track's fade-out or trailing silence with the next.
    */
   private endOf(active: Active): number {
     return Math.min(
@@ -299,13 +481,19 @@ export class MixPlayer {
   }
 
   private reachedEnd(active: Active): boolean {
-    return active.deck.ended() || active.deck.position() >= this.endOf(active);
+    if (active.deck.ended()) return true;
+    const mix = this.mix;
+    const end = mix?.from.deck === active.deck ? mix.script.endAt : this.endOf(active);
+    return active.deck.position() >= end;
   }
 
-  /** Ends `from` (fading it out over `fadeSec`, or cutting it) and starts the next playable entry. */
+  /**
+   * Ends `from` (fading it out over `fadeSec`, or cutting it) and starts the next playable entry,
+   * fading in over the same time. Used when skipping, after failures and when overlap is not allowed.
+   */
   private handOver(from: Active, fadeSec: number): void {
+    this.abandonMix();
     this.current = undefined;
-    this.sync = undefined;
     this.returning = undefined;
     if (fadeSec > 0) {
       this.finishOutgoing();
@@ -315,17 +503,19 @@ export class MixPlayer {
       this.release(from);
     }
     const next = this.nextPlayable(from.item.index + 1);
-    if (next !== undefined)
-      void this.begin(next, fadeSec > 0 ? 0 : 1, fadeSec, fadeSec > 0 ? from : undefined);
+    if (next !== undefined) void this.begin(next, fadeSec > 0 ? 0 : 1, fadeSec);
     else if (!this.outgoing) this.finish();
   }
 
-  /** Starts entry `index`; during a crossfade from `from`, on its beat when both grids are known. */
+  /**
+   * Starts entry `index` at `gain`, fading in over `fadeInSec` if given; `start` places it for a
+   * transition (position, speed and bass).
+   */
   private async begin(
     index: number,
     gain: number,
     fadeInSec: number,
-    from?: Active,
+    start?: { sec: number; rate: number; lowCut: boolean },
   ): Promise<void> {
     const item = this.items[index] as TimelineItem;
     const deck = this.decks[this.freeDeck] as Deck;
@@ -333,30 +523,18 @@ export class MixPlayer {
     deck.stop();
     deck.load(item.entry.track.streamUrl as string);
     deck.setGain(gain);
-    const planned = from ? this.planSync(from, item) : undefined;
-    deck.setRate(planned?.match.rate ?? 1);
-    this.sync =
-      planned && from
-        ? {
-            outDeck: from.deck,
-            inDeck: deck,
-            outGrid: planned.outGrid,
-            match: planned.match,
-            fadeSec: fadeInSec,
-            started: false,
-            ticks: 0,
-            seeks: 0,
-            leadSec: 0,
-          }
-        : undefined;
+    deck.setLowCut(start?.lowCut ?? false, 0);
+    deck.setRate(start?.rate ?? 1);
     this.current = { item, deck };
     this.prepareAfter(item);
     this.emit({ index, sessionSec: item.startSec });
+    const at = start?.sec ?? this.startOf(item);
     try {
-      await deck.play(planned?.startSec ?? this.startOf(item));
-      if (this.sync?.inDeck === deck && planned) {
-        this.sync.started = true;
-        this.sync.jump = { tick: this.sync.ticks, target: planned.startSec };
+      await deck.play(at);
+      const mix = this.mix;
+      if (mix?.to?.deck === deck) {
+        mix.started = true;
+        mix.jump = { tick: mix.ticks, target: at };
       }
       if (fadeInSec > 0 && this.current?.deck === deck) deck.fade('in', fadeInSec);
     } catch {
@@ -367,7 +545,7 @@ export class MixPlayer {
     }
   }
 
-  /** Analysis for this entry and the one after it, so that grids are ready for their transitions. */
+  /** Analysis for this entry and the one after it, so that both are known for their transition. */
   private prepareAfter(item: TimelineItem): void {
     if (!this.beats) return;
     this.beats.prepare(item);
@@ -375,73 +553,54 @@ export class MixPlayer {
     if (next !== undefined) this.beats.prepare(this.items[next] as TimelineItem);
   }
 
-  /** Rate and start point that put `item` on the beat of `from`, if both grids allow it. */
-  private planSync(
-    from: Active,
-    item: TimelineItem,
-  ): { outGrid: BeatGrid; match: BeatMatch; startSec: number } | undefined {
-    if (!this.beatSync || !this.beats) return undefined;
-    const outPosition = from.deck.position();
-    const outGrid = [this.beats.grid(from.item, 'out'), this.beats.grid(from.item, 'in')].find(
-      (g) => g && gridCovers(g, outPosition),
-    );
-    const inGrid = this.beats.grid(item, 'in');
-    if (!outGrid || !inGrid) return undefined;
-    const match = matchBeats(outGrid, from.deck.rate(), inGrid);
-    if (!match) return undefined;
-    const startSec = alignedStart(outGrid, outPosition, match, this.startOf(item));
-    return gridCovers(inGrid, startSec) ? { outGrid, match, startSec } : undefined;
-  }
-
   /**
-   * Keeps a beat-matched crossfade on the beat (jumping while the new track is quiet, then nudging
-   * its speed), and afterwards eases the new track back to its own tempo.
+   * Keeps the incoming track where its script wants it (jumping while it is silent, then, in
+   * beatmixes, nudging its speed), and afterwards eases it back to its own tempo.
    */
   private steer(): void {
-    const sync = this.sync;
-    if (sync) {
-      if (this.current?.deck !== sync.inDeck || this.outgoing?.deck !== sync.outDeck) {
-        this.sync = undefined;
-        return;
-      }
-      if (!sync.started) return;
-      sync.ticks++;
-      const position = sync.inDeck.position();
+    const mix = this.mix;
+    if (mix) {
+      const to = mix.to;
+      if (!to || !mix.started) return;
+      if (this.current?.deck !== to.deck || this.outgoing?.deck !== mix.from.deck) return;
+      const { script } = mix;
+      const inDeck = to.deck;
+      mix.ticks++;
+      const position = inDeck.position();
       const moving =
-        sync.lastPosition !== undefined &&
-        position - sync.lastPosition > 0.5 * TICK_SEC * sync.inDeck.rate();
-      sync.lastPosition = position;
+        mix.lastPosition !== undefined &&
+        position - mix.lastPosition > 0.5 * TICK_SEC * inDeck.rate();
+      mix.lastPosition = position;
       if (!moving) return;
-      if (sync.jump) {
+      if (mix.jump) {
         // Media that took a while to sound after a start or jump is behind by that long: the
         // next jump aims that much further ahead.
-        const elapsed = (sync.ticks - sync.jump.tick) * TICK_SEC;
-        const stall = elapsed - (position - sync.jump.target) / sync.inDeck.rate();
-        sync.leadSec = Math.max(0, Math.min(MAX_LEAD_SEC, stall));
-        sync.jump = undefined;
+        const elapsed = (mix.ticks - mix.jump.tick) * TICK_SEC;
+        const stall = elapsed - (position - mix.jump.target) / inDeck.rate();
+        mix.leadSec = Math.max(0, Math.min(MAX_LEAD_SEC, stall));
+        mix.jump = undefined;
       }
-      const error = phaseErrorSec(
-        sync.outGrid,
-        sync.outDeck.rate(),
-        sync.outDeck.position(),
-        sync.match,
-        position,
-      );
-      const quiet = sync.ticks * TICK_SEC <= sync.fadeSec * QUIET_SHARE;
-      if (quiet && Math.abs(error) > SEEK_ERROR_SEC && sync.seeks < MAX_SEEKS) {
-        const target = position + (sync.leadSec - error) * sync.inDeck.rate();
-        sync.seeks++;
-        sync.jump = { tick: sync.ticks, target };
-        sync.lastPosition = undefined;
-        sync.inDeck.seek(target);
-        sync.inDeck.setRate(sync.match.rate);
+      const outPosition = mix.from.deck.position();
+      const expected =
+        script.inStart + ((outPosition - script.beginAt) / mix.from.deck.rate()) * script.inRate;
+      // Positive when the incoming track is ahead, in wall-clock seconds.
+      const error = (position - expected) / script.inRate;
+      const quiet = outPosition < script.audibleAt;
+      if (quiet && Math.abs(error) > SEEK_ERROR_SEC && mix.seeks < MAX_SEEKS) {
+        const target = position + (mix.leadSec - error) * inDeck.rate();
+        mix.seeks++;
+        mix.jump = { tick: mix.ticks, target };
+        mix.lastPosition = undefined;
+        inDeck.seek(target);
+        inDeck.setRate(script.inRate);
         return;
       }
+      if (!script.matched) return;
       const limit = quiet ? QUIET_NUDGE : AUDIBLE_NUDGE;
       const lockSec = quiet ? QUIET_LOCK_SEC : AUDIBLE_LOCK_SEC;
       const nudge =
         Math.abs(error) < DEAD_BAND_SEC ? 0 : Math.max(-limit, Math.min(limit, -error / lockSec));
-      sync.inDeck.setRate(sync.match.rate * (1 + nudge));
+      inDeck.setRate(script.inRate * (1 + nudge));
       return;
     }
     const deck = this.returning;
@@ -462,12 +621,18 @@ export class MixPlayer {
 
   /**
    * The current entry cannot be played: another track takes its slot (fading in over what is left
-   * of the outgoing one, if a crossfade was under way), or, when there is none, it is skipped.
+   * of the outgoing one, if a transition was under way), or, when there is none, it is skipped.
    */
   private failed(deck: Deck): void {
     const active = this.current?.deck === deck ? this.current : undefined;
     if (!active) return;
     const { index, entry } = active.item;
+    const from = this.outgoing;
+    const left = from ? (this.endOf(from) - from.deck.position()) / from.deck.rate() : 0;
+    // A scripted transition gave the outgoing track no fade of its own: give it one now.
+    const scripted = this.mix !== undefined;
+    this.abandonMix();
+    if (scripted && from) from.deck.fade('out', Math.max(1, left));
     const replacement = this.replace(index);
     if (!replacement) {
       this.emit({ notice: `No se pudo reproducir «${entry.track.title}»; se salta.` });
@@ -478,15 +643,9 @@ export class MixPlayer {
       notice: `No se pudo reproducir «${entry.track.title}»; en su lugar suena «${replacement.entry.track.title}».`,
     });
     this.current = undefined;
-    this.sync = undefined;
     this.release(active);
-    const from = this.outgoing;
-    if (from) {
-      const left = (this.endOf(from) - from.deck.position()) / from.deck.rate();
-      void this.begin(index, 0, Math.max(1, left), from);
-    } else {
-      void this.begin(index, 1, 0);
-    }
+    if (from) void this.begin(index, 0, Math.max(1, left));
+    else void this.begin(index, 1, 0);
   }
 
   /** Replaces the next entry ahead of time when its audio could not even be fetched. */
@@ -529,11 +688,19 @@ export class MixPlayer {
     this.freeDeck = this.decks.indexOf(active.deck);
   }
 
+  /** Releases the outgoing entry; if a transition was under way, its last steps are applied now. */
   private finishOutgoing(): void {
     if (!this.outgoing) return;
-    if (this.sync?.outDeck === this.outgoing.deck) {
-      this.returning = this.sync.inDeck;
-      this.sync = undefined;
+    const mix = this.mix;
+    if (mix?.from.deck === this.outgoing.deck) {
+      const { steps } = mix.script;
+      for (; mix.applied < steps.length; mix.applied++) {
+        const step = steps[mix.applied] as Step;
+        if (step.deck === 'in' && mix.to) this.apply(step, mix.to.deck, 0);
+      }
+      if (mix.script.matched && mix.to && this.current?.deck === mix.to.deck)
+        this.returning = mix.to.deck;
+      this.mix = undefined;
     }
     this.release(this.outgoing);
     this.outgoing = undefined;
@@ -542,7 +709,7 @@ export class MixPlayer {
   private finish(): void {
     this.stopTicker();
     this.current = undefined;
-    this.emit({ status: 'ended' });
+    this.emit({ status: 'ended', transition: undefined, nextTransition: undefined });
   }
 
   private nextPlayable(from: number): number | undefined {
@@ -556,7 +723,7 @@ export class MixPlayer {
     for (const deck of this.decks) deck.stop();
     this.current = undefined;
     this.outgoing = undefined;
-    this.sync = undefined;
+    this.mix = undefined;
     this.returning = undefined;
     this.freeDeck = 0;
   }

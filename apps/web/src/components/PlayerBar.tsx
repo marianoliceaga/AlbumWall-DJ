@@ -1,5 +1,6 @@
 import { formatClock, type TimelineItem } from '@batidj/core';
 import type { PlayerState } from '../player/engine';
+import { TRANSITION_LABELS } from '../player/transitions';
 
 interface Props {
   state: PlayerState;
@@ -31,6 +32,11 @@ export function PlayerBar({
   const playable = timeline.some((i) => i.entry.track.streamUrl);
   const playing = state.status === 'playing';
   const progress = totalSec > 0 ? Math.min(1, Math.max(0, state.sessionSec / totalSec)) : 0;
+  const transition = state.transition
+    ? ` · transición: ${TRANSITION_LABELS[state.transition]}`
+    : state.nextTransition && state.status === 'playing'
+      ? ` · próxima transición: ${TRANSITION_LABELS[state.nextTransition]}`
+      : '';
   const tempo =
     state.tempoPct !== 0
       ? ` · tempo ${state.tempoPct > 0 ? '+' : '−'}${Math.abs(state.tempoPct).toFixed(1).replace('.', ',')} %`
@@ -120,9 +126,10 @@ export function PlayerBar({
         <span className="meta-text">
           {playable
             ? crossfadeSec > 0
-              ? `Fundido de ${crossfadeSec} s entre pistas`
+              ? `Transiciones automáticas (fundido de ${crossfadeSec} s)`
               : 'Pistas una tras otra'
             : 'Esta sesión no tiene audio (catálogo sintético)'}
+          {transition}
           {state.beatMatched && ' · golpes cuadrados'}
           {tempo}
           {state.status === 'ended' && ' · sesión terminada'}
@@ -130,7 +137,7 @@ export function PlayerBar({
         {playable && crossfadeSec > 0 && (
           <label
             className="beat-sync"
-            title="Analiza el audio de las próximas pistas y ajusta el tempo de la que entra para que los golpes coincidan durante el fundido."
+            title="Permite mezclas con los golpes cuadrados (mezcla de una frase y cambio de bajos): ajusta el tempo de la pista que entra al de la que sale."
           >
             <input
               type="checkbox"
