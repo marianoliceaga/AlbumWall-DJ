@@ -1,7 +1,7 @@
 name: Desktop (Windows)
 
-# Builds the portable BatiDJ .exe on Windows, starts it to check that it really runs, and
-# keeps it as a downloadable artifact of the run.
+# Builds BatiDJ for Windows (portable .exe and per-user installer), checks that both really run, and
+# keeps them as downloadable artifacts of the run.
 on:
   workflow_dispatch:
   push:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    name: Portable .exe (x64)
+    name: Portable and installer (x64)
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -47,36 +47,63 @@ jobs:
           # No code-signing certificate: don't look for one.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      # Runs the portable .exe from an empty folder: it must unpack itself, answer on its port with
-      # the web app and create «BatiDJ-datos» next to itself.
+      # Both builds must really run: answer on the app's port with the web app and keep their data
+      # where they should (next to the portable .exe; in AppData once installed).
       - name: Smoke test
         shell: pwsh
         run: |
-          $exe = Get-ChildItem apps/desktop/release/*-portable-x64.exe | Select-Object -First 1
+          function Test-BatiDJ([string]$Exe, [string]$DataDir) {
+            Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe)
+            try {
+              $config = $null
+              for ($i = 0; $i -lt 90 -and -not $config; $i++) {
+                try { $config = Invoke-RestMethod 'http://127.0.0.1:47821/api/config' }
+                catch { Start-Sleep -Seconds 1 }
+              }
+              if (-not $config) { throw "$Exe did not answer on 127.0.0.1:47821 within 90 s." }
+              $config | ConvertTo-Json
+              $page = Invoke-WebRequest 'http://127.0.0.1:47821/' -UseBasicParsing
+              if ($page.Content -notmatch '<title>BatiDJ') { throw 'The web app was not served.' }
+              if (-not (Test-Path (Join-Path $DataDir 'navegador'))) { throw "No data folder at $DataDir." }
+              Get-ChildItem $DataDir | Format-Table Name
+            } finally {
+              Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
+              Start-Sleep -Seconds 2
+            }
+          }
+
+          # Portable: run it from an empty folder; it unpacks itself and keeps its data beside it.
+          $portable = Get-ChildItem apps/desktop/release/*-portable-x64.exe | Select-Object -First 1
           $dir = Join-Path $env:RUNNER_TEMP 'batidj-portable'
           New-Item -ItemType Directory -Force $dir | Out-Null
-          $copy = Copy-Item $exe.FullName $dir -PassThru
-          Start-Process -FilePath $copy.FullName -WorkingDirectory $dir
-          try {
-            $config = $null
-            for ($i = 0; $i -lt 90 -and -not $config; $i++) {
-              try { $config = Invoke-RestMethod 'http://127.0.0.1:47821/api/config' }
-              catch { Start-Sleep -Seconds 1 }
-            }
-            if (-not $config) { throw 'BatiDJ did not answer on 127.0.0.1:47821 within 90 s.' }
-            $config | ConvertTo-Json
-            $page = Invoke-WebRequest 'http://127.0.0.1:47821/' -UseBasicParsing
-            if ($page.Content -notmatch '<title>BatiDJ') { throw 'The web app was not served.' }
-            $data = Join-Path $dir 'BatiDJ-datos'
-            if (-not (Test-Path (Join-Path $data 'navegador'))) { throw "No data folder at $data." }
-            Get-ChildItem $data | Format-Table Name
-          } finally {
-            Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
-          }
+          $copy = Copy-Item $portable.FullName $dir -PassThru
+          Test-BatiDJ $copy.FullName (Join-Path $dir 'BatiDJ-datos')
+
+          # Installer: silent per-user install, run the installed app, then uninstall.
+          $installer = Get-ChildItem apps/desktop/release/*-instalador-x64.exe | Select-Object -First 1
+          Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
+          Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
+          $installed = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter BatiDJ.exe |
+            Select-Object -First 1
+          if (-not $installed) { throw 'BatiDJ.exe was not installed under %LOCALAPPDATA%\Programs.' }
+          "Installed at $($installed.FullName)"
+          Test-BatiDJ $installed.FullName (Join-Path $env:APPDATA 'BatiDJ')
+          $uninstaller = Get-ChildItem $installed.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $installed.FullName) { throw 'The uninstaller left BatiDJ.exe behind.' }
+          'Uninstalled.'
 
       - uses: actions/upload-artifact@v7
         with:
           name: BatiDJ-portable-x64
           path: apps/desktop/release/*-portable-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BatiDJ-instalador-x64
+          path: apps/desktop/release/*-instalador-x64.exe
           if-no-files-found: error
           retention-days: 30

@@ -63,30 +63,40 @@ están demasiado lejos, hace un fundido normal. Descarga cada pista de Audius un
 Las pistas de tu carpeta sin BPM aparecen en «Pistas sin BPM» con un botón **Calcular** (o «Calcular todas»): el
 servidor escucha el audio y la pista entra en el plan.
 
-## Aplicación de escritorio para Windows (portátil)
+## Aplicación de escritorio para Windows
 
-Un solo `.exe` para Windows de 64 bits que no se instala: se puede llevar en un USB. Lleva dentro la misma interfaz y
-el mismo servidor que `pnpm start`, sin Node ni nada más.
+Dos formatos para Windows de 64 bits, con la misma interfaz y el mismo servidor que `pnpm start` (sin Node ni nada
+más):
+
+- **Portátil** (`BatiDJ-0.1.0-portable-x64.exe`, ~100 MB): un solo `.exe` que no se instala; se puede llevar en un
+  USB. Todo lo que guarda va a la carpeta **`BatiDJ-datos`**, junto al `.exe`. Al arrancar se descomprime en una
+  carpeta temporal, así que tarda unos segundos más en abrirse.
+- **Instalador** (`BatiDJ-0.1.0-instalador-x64.exe`): un clic, sin permisos de administrador ni preguntas. Instala
+  en tu carpeta de usuario (`%LOCALAPPDATA%\Programs`), crea accesos directos en el escritorio y en el menú Inicio, y
+  se desinstala desde «Aplicaciones» de Windows. Arranca más rápido que el portátil. Guarda sus datos en
+  `%APPDATA%\BatiDJ`, que se conservan al desinstalar.
+
+En los dos:
+
+- Al abrirlo usa tu carpeta Música de Windows. Cámbiala en **Archivo → Elegir carpeta de música…**.
+- Los datos guardados son la carpeta elegida, las correcciones de BPM, los BPM calculados, las cachés y las
+  preferencias de la interfaz. Para empezar de cero, borra su carpeta de datos.
+- No están firmados: Windows SmartScreen puede avisar la primera vez («Más información → Ejecutar de todas formas»).
 
 ```sh
 pnpm install
-pnpm --filter @batidj/desktop dist:win   # → apps/desktop/release/BatiDJ-0.1.0-portable-x64.exe
+pnpm --filter @batidj/desktop dist:win   # → apps/desktop/release/
 ```
 
-- Al abrirlo usa tu carpeta Música de Windows. Cámbiala en **Archivo → Elegir carpeta de música…**.
-- Todo lo que guarda (carpeta elegida, correcciones de BPM, BPM calculados, cachés y preferencias de la interfaz)
-  va a la carpeta **`BatiDJ-datos`**, junto al `.exe`. Para empezar de cero, bórrala.
-- Al arrancar se descomprime en una carpeta temporal, así que tarda unos segundos más que una aplicación instalada.
-- No está firmado: Windows SmartScreen puede avisar la primera vez («Más información → Ejecutar de todas formas»).
-
-Se puede compilar desde Linux o desde Windows. Desde Linux el `.exe` interior se queda con el icono y los datos de
-versión de Electron (cambiarlos necesita Windows o Wine); el `.exe` portátil sí lleva el icono de BatiDJ.
+En Windows se generan los dos. Desde Linux solo el portátil (el instalador necesita Windows o Wine), y su `.exe`
+interior se queda con el icono y los datos de versión de Electron.
 
 Para probarla sin empaquetar: `pnpm --filter @batidj/desktop start`.
 
-GitHub Actions también la compila en Windows (`.github/workflows/desktop.yml`) en cada pull request y push a `main`
-que toque el código, y se puede lanzar a mano desde la pestaña Actions («Run workflow»). Arranca el `.exe` para
-comprobar que funciona y lo deja como descarga en la ejecución (artefacto `BatiDJ-portable-x64`, 30 días).
+GitHub Actions los compila en Windows (`.github/workflows/desktop.yml`) en cada pull request y push a `main` que toque
+el código, y se puede lanzar a mano desde la pestaña Actions («Run workflow»). Arranca el portátil, instala, arranca
+y desinstala el instalador para comprobar que funcionan, y los deja como descargas de la ejecución (artefactos
+`BatiDJ-portable-x64` y `BatiDJ-instalador-x64`, 30 días).
 
 ## Línea de comandos
 
