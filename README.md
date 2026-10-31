@@ -72,7 +72,7 @@ más):
   USB. Todo lo que guarda va a la carpeta **`BatiDJ-datos`**, junto al `.exe`. Al arrancar se descomprime en una
   carpeta temporal, así que tarda unos segundos más en abrirse.
 - **Instalador** (`BatiDJ-0.1.0-instalador-x64.exe`): un clic, sin permisos de administrador ni preguntas. Instala
-  en tu carpeta de usuario (`%LOCALAPPDATA%\Programs`), crea accesos directos en el escritorio y en el menú Inicio, y
+  en tu carpeta de usuario (`%LOCALAPPDATA%\Programs\batidj`), crea accesos directos en el escritorio y en el menú Inicio, y
   se desinstala desde «Aplicaciones» de Windows. Arranca más rápido que el portátil. Guarda sus datos en
   `%APPDATA%\BatiDJ`, que se conservan al desinstalar.
 

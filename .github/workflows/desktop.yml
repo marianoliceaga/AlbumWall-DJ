@@ -83,9 +83,9 @@ jobs:
           $installer = Get-ChildItem apps/desktop/release/*-instalador-x64.exe | Select-Object -First 1
           Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
           Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
-          $installed = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter BatiDJ.exe |
+          $installed = Get-Item (Join-Path $env:LOCALAPPDATA 'Programs\batidj\BatiDJ.exe') -ErrorAction SilentlyContinue |
             Select-Object -First 1
-          if (-not $installed) { throw 'BatiDJ.exe was not installed under %LOCALAPPDATA%\Programs.' }
+          if (-not $installed) { throw 'BatiDJ.exe was not installed at %LOCALAPPDATA%\Programs\batidj.' }
           "Installed at $($installed.FullName)"
           Test-BatiDJ $installed.FullName (Join-Path $env:APPDATA 'BatiDJ')
           $uninstaller = Get-ChildItem $installed.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1

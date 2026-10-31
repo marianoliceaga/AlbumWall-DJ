@@ -432,7 +432,7 @@ Una envoltura de Electron alrededor de lo que ya existe: no hay código de inter
   audio-decode y los paquetes del monorepo) en un único `dist/main.mjs` (ESM, unos 9 MB); los decodificadores de
   formatos que no están instalados se dejan fuera. electron-builder empaqueta ese archivo en `app.asar`, copia
   `apps/web/dist` a `resources/web` y genera para x64 el `.exe` portátil (NSIS, unos 100 MB) y un instalador NSIS
-  de un clic por usuario (sin administrador; `%LOCALAPPDATA%\Programs`, accesos directos, desinstalador que
+  de un clic por usuario (sin administrador; `%LOCALAPPDATA%\Programs\batidj`, accesos directos, desinstalador que
   conserva los datos de `%APPDATA%\BatiDJ`). El instalador solo se genera en Windows o con Wine, porque NSIS
   necesita ejecutar el instalador para crear el desinstalador.
 - **Comprobado** en Linux con Electron real bajo Xvfb, tanto sin empaquetar como empaquetado (misma configuración,

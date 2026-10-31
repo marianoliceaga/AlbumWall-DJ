@@ -18,6 +18,8 @@ const canBuildInstaller =
 export default {
   appId: 'io.batidj.app',
   productName: 'BatiDJ',
+  // The workspace name (@batidj/desktop) would become the install folder «@batidjdesktop».
+  extraMetadata: { name: 'batidj' },
   directories: { output: 'release', buildResources: 'build' },
   // Everything the main process needs is in the esbuild bundle: no node_modules.
   files: ['package.json', 'dist/main.mjs', 'dist/main.mjs.LEGAL.txt'],
