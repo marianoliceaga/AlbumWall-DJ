@@ -58,6 +58,12 @@ describe('audiusQueryFor', () => {
     expect(audiusQueryFor('Reggaetón')).toEqual({ genre: 'Latin', query: 'reggaeton' });
     expect(audiusQueryFor('nu disco')).toEqual({ genre: 'Disco', query: 'nu disco' });
     expect(audiusQueryFor('synthwave')).toEqual({ query: 'synthwave' });
+    expect(audiusQueryFor('Cumbia Villera')).toEqual({ genre: 'Latin', query: 'cumbia' });
+    expect(audiusQueryFor('trap')).toEqual({ genre: 'Trap', query: '' });
+    expect(audiusQueryFor('trap latino')).toEqual({ query: 'trap latino' });
+    expect(audiusQueryFor('Hipnotic Techno')).toEqual({ genre: 'Techno', query: 'hypnotic' });
+    expect(audiusQueryFor('tribal house')).toEqual({ genre: 'House', query: 'tribal' });
+    expect(audiusQueryFor('Rock')).toEqual({ genre: 'Rock', query: '' });
   });
 });
 

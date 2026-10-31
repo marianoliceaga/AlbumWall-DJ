@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bandDeviationPct,
   camelotDistance,
+  correctOctave,
   createRng,
   keyTransitionCost,
   neighborStyles,
@@ -118,9 +119,22 @@ describe('styles', () => {
   });
 
   it('knows symmetric neighbours', () => {
-    expect(neighborStyles('vallenato')).toEqual(['cumbia']);
+    expect(neighborStyles('vallenato')).toEqual(['cumbia', 'cumbia colombiana']);
     expect(neighborStyles('cumbia')).toContain('vallenato');
+    expect(neighborStyles('Cumbia Villera')).toEqual(['cumbia', 'cumbia argentina']);
     expect(neighborStyles('desconocido')).toEqual([]);
+  });
+
+  it('resolves typos and alternative names of the suggested styles', () => {
+    expect(
+      ['Regggaeton', 'Hipnotic Techno', 'Latin Trap', 'Hip-Hop', 'Trap Latino'].map(normalizeStyle),
+    ).toEqual(['reggaeton', 'hypnotic techno', 'trap latino', 'hip hop', 'trap latino']);
+  });
+
+  it('settles half-tempo trap and cumbia readings', () => {
+    expect(correctOctave(70, ['trap'])).toEqual({ bpm: 140, adjusted: true });
+    expect(correctOctave(190, ['cumbia villera'])).toEqual({ bpm: 95, adjusted: true });
+    expect(correctOctave(70, ['acid techno'])).toEqual({ bpm: 140, adjusted: true });
   });
 });
 
