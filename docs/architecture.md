@@ -406,6 +406,32 @@ Detalles:
   largas, más larga con cortes).
 - La barra muestra la transición en curso y la próxima prevista (puede cambiar mientras se analiza el audio).
 
+### Normalizar (−3 dB)
+
+Con «Normalizar (−3 dB)» activado (por defecto; se recuerda en el navegador), toda la sesión suena a un volumen
+parejo y ningún pico supera −3 dBFS. Tres etapas:
+
+1. **Nivel de cada pista.** `integratedLoudness` (`packages/analysis/src/loudness.ts`) mide la sonoridad integrada
+   según ITU-R BS.1770-4 (LUFS): ponderación K (diseñada para cualquier frecuencia de muestreo; se analiza a
+   22 050 Hz), bloques de 400 ms con 75 % de solape, puertas absoluta (−70 LUFS) y relativa (−10 LU). Un archivo
+   mono cuenta como si sonara por los dos altavoces. `AnalyzingBeatSource` la mide sobre la parte que suena (entre
+   `cueInSec` y `cueOutSec`) al decodificar cada pista. El motor pone en el plato una ganancia de nivelado (`trim`,
+   aparte de los fundidos) que lleva la pista a **−14 LUFS**, subiendo las flojas **6 dB como mucho**. Sin análisis,
+   0 dB; si llega con la pista ya sonando, la ganancia cambia en 2 s.
+2. **Compresor de pegamento** (`player/dynamics.ts`): detector RMS de 50 ms con los dos canales enlazados, rodilla
+   suave de 6 dB, umbral −18 dBFS, relación 2:1, ataque 20 ms y relajación 250 ms. Con pistas a −14 LUFS quita
+   1–3 dB a los pasajes fuertes; sin ganancia de compensación.
+3. **Limitador** con anticipación de 5 ms: la ganancia que necesita cada muestra, el mínimo de esa necesidad en la
+   ventana y la media de esos mínimos en la ventana otra vez; cuando una muestra sale de la línea de retardo, todos
+   los mínimos de la media ya incluyen su necesidad, así que **ninguna muestra supera −3 dBFS** (techo de muestra,
+   no de pico verdadero entre muestras). Relajación de 80 ms.
+
+Compresor y limitador corren en un `AudioWorklet` (`master.worklet.ts`) por el que pasan los dos platos. Mientras
+carga, o si no puede cargar, el audio sale sin procesar. Desactivado, el audio pasa intacto con el mismo retardo de
+5 ms, para que el cambio no salte. Medido en Chromium con bucles de batería subidos 3,2 dB: pico máximo −3,00 dBFS
+durante 130 s, transición incluida. Tests: sonoridad de referencia (seno de 997 Hz a −20 dBFS = −20 LUFS a 48, 44,1
+y 22,05 kHz), puertas, techo nunca superado con ruido hasta 8× fondo de escala, compresión 2:1 y nivelado en el motor.
+
 ### Cuadrar golpes (fase 5)
 
 Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), las mezclas de una frase y los cambios
@@ -565,6 +591,7 @@ manuales mandan siempre.
 | D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo    |
 | D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                            |
 | D28 | Cinco transiciones de DJ elegidas por pista (tempos, géneros, final limpio, arranque fuerte), con el fundido por defecto | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre            |
+| D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                     |
 
 ## Riesgos y preguntas abiertas
 

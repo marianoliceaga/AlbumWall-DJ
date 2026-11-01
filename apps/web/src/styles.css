@@ -726,7 +726,14 @@ button.round {
   text-align: right;
 }
 
-.beat-sync {
+.player-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: flex-end;
+}
+
+.switch {
   display: inline-flex;
   gap: 6px;
   align-items: center;

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MixPoints } from '@batidj/analysis';
 import type { MixPlan, PlanEntry, ProviderId } from '@batidj/core';
-import { MixPlayer, type BeatSource, type Deck, type PlayerState } from '../src/player/engine';
+import {
+  levelGain,
+  MixPlayer,
+  type BeatSource,
+  type Deck,
+  type PlayerState,
+} from '../src/player/engine';
 
 class FakeDeck implements Deck {
   url: string | undefined;
@@ -25,6 +31,8 @@ class FakeDeck implements Deck {
   /** Low EQ changes: [url, on, delay]. */
   readonly lowCuts: [string, boolean, number][] = [];
   lowCut = false;
+  /** Leveling moves: [url, gain, ramp seconds]. */
+  readonly levels: [string, number, number][] = [];
   private errorListener: (() => void) | undefined;
 
   load(url: string) {
@@ -74,6 +82,9 @@ class FakeDeck implements Deck {
   setLowCut(on: boolean, delaySec: number) {
     this.lowCuts.push([this.url ?? '', on, delaySec]);
     this.lowCut = on;
+  }
+  setLevel(gain: number, rampSec: number) {
+    this.levels.push([this.url ?? '', gain, rampSec]);
   }
   setRate(rate: number) {
     this.rateValue = rate;
@@ -816,5 +827,72 @@ describe('MixPlayer failure reports', () => {
     await flush();
     expect(player.snapshot.index).toBe(1);
     expect(decks.some((d) => d.url === 'https://audio/1' && d.playing)).toBe(true);
+  });
+});
+
+describe('MixPlayer leveling', () => {
+  /** Loudness per track id; `late` ones are only known after `known` is set. */
+  function loudness(values: Record<string, number>) {
+    const state = { known: true, late: new Set<string>() };
+    const source: BeatSource = {
+      prepare: () => {},
+      grid: () => undefined,
+      loudness: (item) => {
+        const id = item.entry.track.id;
+        return state.late.has(id) && !state.known ? undefined : values[id];
+      },
+    };
+    return { source, state };
+  }
+
+  it('levels each track to −14 LUFS, turning quiet ones up by 6 dB at most', () => {
+    expect(20 * Math.log10(levelGain(-8))).toBeCloseTo(-6, 9);
+    expect(20 * Math.log10(levelGain(-17))).toBeCloseTo(3, 9);
+    expect(20 * Math.log10(levelGain(-30))).toBeCloseTo(6, 9);
+  });
+
+  it('starts every track at its level, and leaves unknown ones as they are', async () => {
+    const { source } = loudness({ t0: -8, t1: -20 });
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local'), entry(2, 'local')], 8),
+      source,
+    );
+    await player.play();
+    await flush();
+    await run(600);
+    const starts = decks
+      .flatMap((d) => d.levels)
+      .filter(([, , ramp]) => ramp === 0)
+      .map(([url, gain]) => [url, Math.round(20 * Math.log10(gain) * 10) / 10]);
+    expect(starts).toEqual(
+      expect.arrayContaining([
+        ['https://audio/0', -6],
+        ['https://audio/1', 6],
+        ['https://audio/2', 0],
+      ]),
+    );
+  });
+
+  it('eases to a level that arrives late, and back to unity when switched off', async () => {
+    const { source, state } = loudness({ t0: -11 });
+    state.known = false;
+    state.late.add('t0');
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      source,
+    );
+    await player.play();
+    await flush();
+    await run(1);
+    const deck = decks[0] as FakeDeck;
+    expect(deck.levels).toEqual([['https://audio/0', 1, 0]]);
+    state.known = true;
+    await run(0.2);
+    expect(deck.levels.at(-1)?.[2]).toBe(2);
+    expect(20 * Math.log10(deck.levels.at(-1)?.[1] ?? 0)).toBeCloseTo(-3, 9);
+    player.setNormalize(false);
+    expect(deck.levels.at(-1)).toEqual(['https://audio/0', 1, 2]);
+    await run(1);
+    expect(deck.levels).toHaveLength(3);
   });
 });
