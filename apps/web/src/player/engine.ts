@@ -37,6 +37,8 @@ export interface Deck {
   ramp(to: number, durationSec: number, delaySec: number, curve: GainCurve): void;
   /** Removes or restores the bass `delaySec` from now, like a mixer's low EQ turned all the way down. */
   setLowCut(on: boolean, delaySec: number): void;
+  /** Sets the track's leveling gain (separate from fades), moving to it over `rampSec`. */
+  setLevel(gain: number, rampSec: number): void;
   /** Playback speed (1 = as recorded); the pitch is kept. */
   setRate(rate: number): void;
   rate(): number;
@@ -54,6 +56,8 @@ export interface BeatSource {
   cues?(item: TimelineItem): MixPoints | undefined;
   /** True once fetching the entry's audio failed: it will not play, so it can be replaced early. */
   unplayable?(item: TimelineItem): boolean;
+  /** Integrated loudness of the entry (LUFS), once it has been analyzed. */
+  loudness?(item: TimelineItem): number | undefined;
   /** Starts analyzing an entry, ahead of its transitions. */
   prepare(item: TimelineItem): void;
 }
@@ -63,6 +67,19 @@ export interface BeatSource {
  * slot, or undefined when there is none (the entry is then skipped).
  */
 export type Replacer = (index: number) => MixPlan | undefined;
+
+/** Loudness every track is leveled to, and the most a quiet track is turned up. */
+export const TARGET_LUFS = -14;
+export const MAX_BOOST_DB = 6;
+/** A level that arrives once a track is already playing is reached this gently. */
+const LEVEL_RAMP_SEC = 2;
+/** Level changes smaller than this are not worth applying. */
+const LEVEL_STEP_DB = 0.1;
+
+/** Gain that brings a track of `lufs` to TARGET_LUFS, boosting by at most MAX_BOOST_DB. */
+export function levelGain(lufs: number): number {
+  return 10 ** (Math.min(MAX_BOOST_DB, TARGET_LUFS - lufs) / 20);
+}
 
 /** Tracks that may be tried in one slot before giving up and skipping it. */
 const MAX_REPLACEMENTS = 3;
@@ -164,6 +181,9 @@ export class MixPlayer {
   /** Deck easing back to rate 1 after a beatmix. */
   private returning: Deck | undefined;
   private beatSync = true;
+  private normalize = true;
+  /** Leveling gain each deck is at (see level). */
+  private readonly levels = new Map<Deck, number>();
   private replacer: Replacer | undefined;
   /** Replacements tried per slot, so that a run of failures ends in a skip. */
   private readonly replacements = new Map<number, number>();
@@ -197,6 +217,15 @@ export class MixPlayer {
   /** Beatmixes (tempo matched to the outgoing track) on or off, from the next transition on. */
   setBeatSync(on: boolean): void {
     this.beatSync = on;
+  }
+
+  /**
+   * Leveling of every track to TARGET_LUFS on or off (the master compressor and limiter are
+   * switched apart, in webaudio.ts). Applies to what is playing at once, gently.
+   */
+  setNormalize(on: boolean): void {
+    this.normalize = on;
+    this.level();
   }
 
   load(plan: MixPlan): void {
@@ -306,6 +335,7 @@ export class MixPlayer {
       return;
     }
     this.steer();
+    this.level();
     this.replaceUnplayableNext(current);
     const { item, deck } = current;
     const played = deck.position() - item.entry.cueInSec;
@@ -525,6 +555,9 @@ export class MixPlayer {
     deck.setGain(gain);
     deck.setLowCut(start?.lowCut ?? false, 0);
     deck.setRate(start?.rate ?? 1);
+    const level = this.levelFor(item);
+    deck.setLevel(level, 0);
+    this.levels.set(deck, level);
     this.current = { item, deck };
     this.prepareAfter(item);
     this.emit({ index, sessionSec: item.startSec });
@@ -542,6 +575,24 @@ export class MixPlayer {
       // this deck on to another track: only a failure of what the deck still plays counts.
       if (this.current?.deck === deck && this.current.item.entry.track.id === item.entry.track.id)
         this.failed(deck);
+    }
+  }
+
+  /** Leveling gain for an entry: unity when normalizing is off or its loudness is not known yet. */
+  private levelFor(item: TimelineItem): number {
+    const lufs = this.normalize ? this.beats?.loudness?.(item) : undefined;
+    return lufs === undefined ? 1 : levelGain(lufs);
+  }
+
+  /** Brings the playing decks to their tracks' levels (a loudness may arrive after the start). */
+  private level(): void {
+    for (const active of [this.current, this.outgoing]) {
+      if (!active) continue;
+      const want = this.levelFor(active.item);
+      const have = this.levels.get(active.deck) ?? 1;
+      if (Math.abs(20 * Math.log10(want / have)) < LEVEL_STEP_DB) continue;
+      active.deck.setLevel(want, LEVEL_RAMP_SEC);
+      this.levels.set(active.deck, want);
     }
   }
 

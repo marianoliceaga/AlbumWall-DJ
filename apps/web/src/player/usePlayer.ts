@@ -3,7 +3,7 @@ import type { MixPlan } from '@batidj/core';
 import { decodeForAnalysis, workerAnalyzer } from './analysis-browser';
 import { AnalyzingBeatSource } from './analyzer';
 import { MixPlayer, type PlayerState, type Replacer } from './engine';
-import { createWebAudioDeck, intervalTicker } from './webaudio';
+import { createWebAudioDeck, intervalTicker, setMasterProcessing } from './webaudio';
 
 const IDLE: PlayerState = {
   status: 'idle',
@@ -18,7 +18,8 @@ const IDLE: PlayerState = {
  * user gesture, as browsers require. A new session (`sessionId`) stops playback; a replanned plan of
  * the same session is swapped in without interrupting the track that is playing. With `beatSync`,
  * upcoming tracks are analyzed in the background and crossfades land on the beat. When a track
- * cannot be played, `replace` is asked for another one in its slot.
+ * cannot be played, `replace` is asked for another one in its slot. With `normalize`, every track is
+ * leveled to −14 LUFS and the session goes through a compressor and a limiter at −3 dBFS.
  */
 export function usePlayer(
   plan: MixPlan | undefined,
@@ -26,6 +27,7 @@ export function usePlayer(
   onNotice: (text: string) => void,
   beatSync: boolean,
   replace: Replacer,
+  normalize: boolean,
 ) {
   const playerRef = useRef<MixPlayer | undefined>(undefined);
   const loadedRef = useRef<{ sessionId: number; plan: MixPlan } | undefined>(undefined);
@@ -58,6 +60,11 @@ export function usePlayer(
     playerRef.current?.setBeatSync(beatSync);
   }, [beatSync]);
 
+  useEffect(() => {
+    playerRef.current?.setNormalize(normalize);
+    setMasterProcessing(normalize);
+  }, [normalize]);
+
   const ready = (): MixPlayer | undefined => {
     if (!plan) return undefined;
     playerRef.current ??= new MixPlayer(
@@ -73,6 +80,8 @@ export function usePlayer(
       new AnalyzingBeatSource(decodeForAnalysis, workerAnalyzer()),
     );
     playerRef.current.setBeatSync(beatSync);
+    playerRef.current.setNormalize(normalize);
+    setMasterProcessing(normalize);
     playerRef.current.setReplacer((index) => {
       const next = replaceRef.current(index);
       // The player already switched to this plan: don't make it reload when React passes it back.

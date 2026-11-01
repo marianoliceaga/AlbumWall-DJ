@@ -1,5 +1,6 @@
 import { crossfadeGains } from '@batidj/core';
 import type { Deck, Ticker } from './engine';
+import masterWorkletUrl from './master.worklet.ts?worker&url';
 import { fadeOutCurve, type GainCurve } from './transitions';
 
 const CURVE_POINTS = 64;
@@ -10,12 +11,14 @@ const LOW_CUT_DB = -30;
 const KNOB_SEC = 0.015;
 
 /**
- * A deck on an <audio> element routed through a low-shelf filter (the mixer's low EQ) and a gain
- * node, so that fades, switches and bass swaps run on the audio clock.
+ * A deck on an <audio> element routed through a low-shelf filter (the mixer's low EQ), a trim
+ * (the track's leveling) and a gain node (fades and switches), into the master bus. Everything
+ * runs on the audio clock.
  */
 class WebAudioDeck implements Deck {
   private readonly audio = new Audio();
   private readonly lowShelf: BiquadFilterNode;
+  private readonly trim: GainNode;
   private readonly gain: GainNode;
   /** Level the gain is at, or heading to, after what has been scheduled. */
   private level = 1;
@@ -28,12 +31,14 @@ class WebAudioDeck implements Deck {
     this.lowShelf.type = 'lowshelf';
     this.lowShelf.frequency.value = LOW_CUT_HZ;
     this.lowShelf.gain.value = 0;
+    this.trim = context.createGain();
     this.gain = context.createGain();
     context
       .createMediaElementSource(this.audio)
       .connect(this.lowShelf)
+      .connect(this.trim)
       .connect(this.gain)
-      .connect(context.destination);
+      .connect(masterInput(context));
     this.audio.addEventListener('error', () => {
       if (this.audio.getAttribute('src')) this.errorListener?.();
     });
@@ -139,6 +144,15 @@ class WebAudioDeck implements Deck {
     this.lowShelf.gain.setTargetAtTime(on ? LOW_CUT_DB : 0, at, KNOB_SEC);
   }
 
+  setLevel(gain: number, rampSec: number): void {
+    const param = this.trim.gain;
+    const now = this.context.currentTime;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    if (rampSec > 0) param.linearRampToValueAtTime(gain, now + rampSec);
+    else param.setValueAtTime(gain, now);
+  }
+
   setRate(rate: number): void {
     this.audio.preservesPitch = true;
     this.audio.playbackRate = rate;
@@ -158,6 +172,50 @@ class WebAudioDeck implements Deck {
 }
 
 let sharedContext: AudioContext | undefined;
+
+/** The master bus: both decks mix into `input`, which runs through the compressor and limiter. */
+interface MasterBus {
+  input: GainNode;
+  processor?: AudioWorkletNode;
+}
+
+let master: MasterBus | undefined;
+let masterEnabled = true;
+
+/**
+ * Where the decks connect. It plays straight away; the compressor and limiter are put in between
+ * as soon as their AudioWorklet has loaded (if it cannot load, the audio stays unprocessed).
+ */
+function masterInput(context: AudioContext): AudioNode {
+  if (master) return master.input;
+  const input = context.createGain();
+  input.connect(context.destination);
+  const bus: MasterBus = { input };
+  master = bus;
+  context.audioWorklet
+    .addModule(masterWorkletUrl)
+    .then(() => {
+      const processor = new AudioWorkletNode(context, 'batidj-master', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+      });
+      processor.port.postMessage({ enabled: masterEnabled });
+      input.disconnect();
+      input.connect(processor).connect(context.destination);
+      bus.processor = processor;
+    })
+    .catch((error: unknown) => {
+      console.warn('BatiDJ: sin compresor ni limitador en la salida', error);
+    });
+  return input;
+}
+
+/** Turns the master compressor and limiter on or off (the audio passes through untouched). */
+export function setMasterProcessing(on: boolean): void {
+  masterEnabled = on;
+  master?.processor?.port.postMessage({ enabled: on });
+}
 
 /** One AudioContext for the page; created lazily so that it starts after a user gesture. */
 export function audioContext(): AudioContext {

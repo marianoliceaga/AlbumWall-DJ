@@ -18,8 +18,28 @@ import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
 import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
 
-/** Remembers the «Cuadrar golpes» choice in this browser. */
+/** Player switches remembered in this browser (on unless turned off). */
 const BEAT_SYNC_KEY = 'batidj.beatSync';
+const NORMALIZE_KEY = 'batidj.normalize';
+
+function useStoredSwitch(key: string): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const change = (value: boolean) => {
+    setOn(value);
+    try {
+      localStorage.setItem(key, value ? 'on' : 'off');
+    } catch {
+      // Private mode or blocked storage: the choice just lasts for this visit.
+    }
+  };
+  return [on, change];
+}
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 0x100000000);
@@ -60,27 +80,15 @@ export function App() {
     (text: string) => setPlayerNotices((list) => [text, ...list].slice(0, 5)),
     [],
   );
-  const [beatSync, setBeatSync] = useState(() => {
-    try {
-      return localStorage.getItem(BEAT_SYNC_KEY) !== 'off';
-    } catch {
-      return true;
-    }
-  });
-  const changeBeatSync = (on: boolean) => {
-    setBeatSync(on);
-    try {
-      localStorage.setItem(BEAT_SYNC_KEY, on ? 'on' : 'off');
-    } catch {
-      // Private mode or blocked storage: the choice just lasts for this visit.
-    }
-  };
+  const [beatSync, changeBeatSync] = useStoredSwitch(BEAT_SYNC_KEY);
+  const [normalize, changeNormalize] = useStoredSwitch(NORMALIZE_KEY);
   const player = usePlayer(
     session?.plan,
     session?.id ?? 0,
     addNotice,
     beatSync,
     live.replaceFailed,
+    normalize,
   );
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
   const started = player.state.status === 'playing' || player.state.status === 'paused';
@@ -299,6 +307,8 @@ export function App() {
           crossfadeSec={session.plan.crossfadeSec}
           beatSync={beatSync}
           onBeatSync={changeBeatSync}
+          normalize={normalize}
+          onNormalize={changeNormalize}
           onPlay={() => player.play()}
           onPause={player.pause}
           onSkip={player.skip}

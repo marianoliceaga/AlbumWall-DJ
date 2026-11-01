@@ -1,4 +1,9 @@
-import { mixPoints, type MixPoints, type TrackAnalysis } from '@batidj/analysis';
+import {
+  integratedLoudness,
+  mixPoints,
+  type MixPoints,
+  type TrackAnalysis,
+} from '@batidj/analysis';
 import type { TimelineItem } from '@batidj/core';
 import type { BeatGrid } from './beats';
 import type { BeatSource } from './engine';
@@ -72,12 +77,13 @@ function slice(audio: DecodedAudio, fromSec: number, seconds: number): DecodedAu
 
 /**
  * What the player learns about each prepared entry: where it is audible (so crossfades skip
- * fade-outs and silence) and its beat grids at both ends. Entries are fetched, decoded and analyzed
+ * fade-outs and silence), how loud it is (to level it) and its beat grids at both ends. Entries are fetched, decoded and analyzed
  * one at a time; failures leave an entry with nothing (its transitions follow the plan).
  */
 export class AnalyzingBeatSource implements BeatSource {
   private readonly grids = new Map<string, { in?: BeatGrid; out?: BeatGrid }>();
   private readonly points = new Map<string, MixPoints>();
+  private readonly loudnesses = new Map<string, number>();
   private readonly unplayables = new Set<string>();
   private readonly requested = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
@@ -93,6 +99,10 @@ export class AnalyzingBeatSource implements BeatSource {
 
   cues(item: TimelineItem): MixPoints | undefined {
     return this.points.get(keyOf(item));
+  }
+
+  loudness(item: TimelineItem): number | undefined {
+    return this.loudnesses.get(keyOf(item));
   }
 
   unplayable(item: TimelineItem): boolean {
@@ -121,6 +131,12 @@ export class AnalyzingBeatSource implements BeatSource {
     const duration = (audio.channels[0]?.length ?? 0) / audio.sampleRate;
     const points = mixPoints(audio.channels, audio.sampleRate);
     if (points) this.points.set(key, points);
+    // Over the part that plays (its cue points), for the track's leveling.
+    const from = Math.floor(item.entry.cueInSec * audio.sampleRate);
+    const to = Math.floor(Math.min(item.entry.cueOutSec, duration) * audio.sampleRate);
+    const played = audio.channels.map((c) => c.subarray(from, to));
+    const lufs = integratedLoudness(played, audio.sampleRate);
+    if (lufs !== undefined) this.loudnesses.set(key, lufs);
     // The grids are measured where the transitions will happen: at the audible start and end.
     const start = Math.max(item.entry.cueInSec, points?.inSec ?? 0);
     const end = Math.min(

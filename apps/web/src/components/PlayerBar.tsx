@@ -9,6 +9,8 @@ interface Props {
   crossfadeSec: number;
   beatSync: boolean;
   onBeatSync: (on: boolean) => void;
+  normalize: boolean;
+  onNormalize: (on: boolean) => void;
   onPlay: () => void;
   onPause: () => void;
   onSkip: () => void;
@@ -22,6 +24,8 @@ export function PlayerBar({
   crossfadeSec,
   beatSync,
   onBeatSync,
+  normalize,
+  onNormalize,
   onPlay,
   onPause,
   onSkip,
@@ -134,18 +138,33 @@ export function PlayerBar({
           {tempo}
           {state.status === 'ended' && ' · sesión terminada'}
         </span>
-        {playable && crossfadeSec > 0 && (
-          <label
-            className="beat-sync"
-            title="Permite mezclas con los golpes cuadrados (mezcla de una frase y cambio de bajos): ajusta el tempo de la pista que entra al de la que sale."
-          >
-            <input
-              type="checkbox"
-              checked={beatSync}
-              onChange={(e) => onBeatSync(e.target.checked)}
-            />
-            Cuadrar golpes
-          </label>
+        {playable && (
+          <div className="player-switches">
+            {crossfadeSec > 0 && (
+              <label
+                className="switch"
+                title="Permite mezclas con los golpes cuadrados (mezcla de una frase y cambio de bajos): ajusta el tempo de la pista que entra al de la que sale."
+              >
+                <input
+                  type="checkbox"
+                  checked={beatSync}
+                  onChange={(e) => onBeatSync(e.target.checked)}
+                />
+                Cuadrar golpes
+              </label>
+            )}
+            <label
+              className="switch"
+              title="Iguala el volumen de todas las pistas (−14 LUFS) y pasa la sesión por un compresor suave y un limitador: ningún pico supera −3 dBFS."
+            >
+              <input
+                type="checkbox"
+                checked={normalize}
+                onChange={(e) => onNormalize(e.target.checked)}
+              />
+              Normalizar (−3 dB)
+            </label>
+          </div>
         )}
       </div>
     </section>

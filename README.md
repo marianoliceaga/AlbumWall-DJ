@@ -72,6 +72,11 @@ principio y el final de las próximas pistas y, en las mezclas de una frase y lo
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos
 están demasiado lejos, usa otra transición. Descarga cada pista de Audius una vez más para analizarla.
 
+**Normalizar (−3 dB)** (casilla de la barra de reproducción, activada por defecto): iguala el volumen de todas las
+pistas a −14 LUFS (sube las flojas como mucho 6 dB) y pasa toda la sesión por un compresor suave (unos 2:1 por
+encima de −18 dBFS RMS) y un limitador: ningún pico supera −3 dBFS. Si el volumen de una pista se conoce cuando ya
+suena (la primera, normalmente), llega a su nivel en 2 s.
+
 Las pistas de tu carpeta sin BPM aparecen en «Pistas sin BPM» con un botón **Calcular** (o «Calcular todas»): el
 servidor escucha el audio y la pista entra en el plan.
 

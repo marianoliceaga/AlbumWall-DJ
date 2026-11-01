@@ -131,6 +131,10 @@ describe('AnalyzingBeatSource', () => {
     expect(cues?.outSec).toBeGreaterThan(49);
     expect(cues?.outSec).toBeLessThanOrEqual(50.5);
     expect(source.grid(a, 'out')?.toSec).toBeCloseTo(cues?.outSec ?? 0, 1);
+    // Its loudness, for leveling: the silent tail is gated out.
+    const lufs = source.loudness(a) as number;
+    expect(lufs).toBeLessThan(0);
+    expect(lufs).toBeGreaterThan(-40);
   });
 
   it('marks tracks whose audio cannot be fetched as unplayable, but not ones it cannot decode', async () => {
