@@ -67,6 +67,16 @@ sabe de las dos pistas, y la barra muestra cuál va a usar:
 - **Fundido**, en cualquier otro caso o si hay dudas: la anterior baja de golpe y se apaga despacio, y la siguiente
   entra a volumen pleno en un golpe.
 
+**Drop** (botones de la barra de reproducción): para una transición dramática cuando tú quieras. Desde el
+siguiente golpe, hasta 8 compases de tensión (un filtro que va quitando los graves y un ruido que sube), un golpe de
+silencio y…
+
+- **Drop ▸ siguiente**: entra la siguiente pista a tope, a su tempo, donde ya suena fuerte.
+- **Drop aquí**: vuelve la misma pista, entera.
+
+Si quedan menos de 8 compases, la tensión se acorta a los que caben; con menos de uno (o durante una transición) los
+botones se desactivan. Saltar o pausar cancela el drop.
+
 **Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): BatiDJ analiza en segundo plano el
 principio y el final de las próximas pistas y, en las mezclas de una frase y los cambios de bajos, ajusta el tempo de la que entra (hasta ±8 %, sin
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos

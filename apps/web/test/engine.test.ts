@@ -6,6 +6,7 @@ import {
   MixPlayer,
   type BeatSource,
   type Deck,
+  type Effects,
   type PlayerState,
 } from '../src/player/engine';
 
@@ -31,6 +32,8 @@ class FakeDeck implements Deck {
   /** Low EQ changes: [url, on, delay]. */
   readonly lowCuts: [string, boolean, number][] = [];
   lowCut = false;
+  /** High-pass moves: [url, hz, seconds, delay]. */
+  readonly highPasses: [string, number, number, number][] = [];
   /** Leveling moves: [url, gain, ramp seconds]. */
   readonly levels: [string, number, number][] = [];
   private errorListener: (() => void) | undefined;
@@ -82,6 +85,9 @@ class FakeDeck implements Deck {
   setLowCut(on: boolean, delaySec: number) {
     this.lowCuts.push([this.url ?? '', on, delaySec]);
     this.lowCut = on;
+  }
+  sweepHighPass(hz: number, durationSec: number, delaySec: number) {
+    this.highPasses.push([this.url ?? '', hz, durationSec, delaySec]);
   }
   setLevel(gain: number, rampSec: number) {
     this.levels.push([this.url ?? '', gain, rampSec]);
@@ -159,7 +165,7 @@ function planOf(entries: PlanEntry[], crossfadeSec: number): MixPlan {
   };
 }
 
-async function setup(plan: MixPlan, beats?: BeatSource, latencySec = 0) {
+async function setup(plan: MixPlan, beats?: BeatSource, latencySec = 0, effects?: Effects) {
   const decks: FakeDeck[] = [];
   const states: PlayerState[] = [];
   const player = new MixPlayer(
@@ -172,6 +178,7 @@ async function setup(plan: MixPlan, beats?: BeatSource, latencySec = 0) {
     { every: () => () => {} },
     (s) => states.push(s),
     beats,
+    effects,
   );
   player.load(plan);
   /** Lets pending promise callbacks (deck.play resolutions) run. */
@@ -894,5 +901,174 @@ describe('MixPlayer leveling', () => {
     expect(deck.levels.at(-1)).toEqual(['https://audio/0', 1, 2]);
     await run(1);
     expect(deck.levels).toHaveLength(3);
+  });
+});
+
+/** Effects that only record what they were asked: [what, seconds, delay]. */
+function fakeEffects() {
+  const calls: [string, number, number][] = [];
+  const effects: Effects = {
+    riser: (sec, delay) => void calls.push(['riser', sec, delay]),
+    cancel: () => void calls.push(['cancel', 0, 0]),
+  };
+  return { effects, calls };
+}
+
+describe('MixPlayer drops', () => {
+  const grids = { t0: { bpm: 128, offsetSec: 0.21 }, t1: { bpm: 100, offsetSec: 0.1 } };
+  const points = {
+    t0: { inSec: 0, loudSec: 0, outSec: 195, endSec: 199 },
+    t1: { inSec: 0, loudSec: 4.1, outSec: 195, endSec: 199 },
+  };
+  const beat = 60 / 128;
+
+  /** Records, per deck, the deck position at which each scheduled change lands. */
+  function landings(deck: FakeDeck) {
+    const ramps: [number, number][] = [];
+    const filters: [number, number][] = [];
+    return {
+      ramps,
+      filters,
+      step: () => {
+        while (ramps.length < deck.ramps.length) {
+          const r = deck.ramps[ramps.length] as FakeDeck['ramps'][number];
+          ramps.push([deck.pos + r[3] * deck.rateValue, r[1]]);
+        }
+        while (filters.length < deck.highPasses.length) {
+          const h = deck.highPasses[filters.length] as FakeDeck['highPasses'][number];
+          filters.push([deck.pos + h[3] * deck.rateValue, h[1]]);
+        }
+      },
+    };
+  }
+
+  it('builds up for 8 bars from the next beat, then drops the next track in where it gets loud', async () => {
+    const { effects, calls } = fakeEffects();
+    const { player, decks, states, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      analyzed(grids, points),
+      0,
+      effects,
+    );
+    await player.play();
+    await flush();
+    await run(60);
+    expect(player.snapshot.canDrop).toEqual({ next: true, here: true });
+    const [a, b] = decks as [FakeDeck, FakeDeck];
+    const pressedAt = a.pos;
+    const seen = landings(a);
+    let inAtDrop: number | undefined;
+    expect(player.drop('next')).toBe(true);
+    await run(1, seen.step);
+    const start = seen.filters[0]?.[0] ?? 0;
+    // The next beat of the playing track (0.21 + n × 60/128 s) after the press.
+    expect(start).toBeGreaterThan(pressedAt);
+    expect(start - pressedAt).toBeLessThan(beat + 0.31);
+    expect(Math.abs(((start - 0.21) / beat) % 1)).toBeLessThan(1e-6);
+    const dropAt = start + 32 * beat;
+    await run(19, () => {
+      seen.step();
+      if (inAtDrop === undefined && a.pos >= dropAt - 1e-9) inAtDrop = b.pos - (a.pos - dropAt);
+    });
+    // Filter sweep and riser over 31 beats, then silence one beat before the drop.
+    expect(a.highPasses[0]?.[1]).toBe(1200);
+    expect(a.highPasses[0]?.[2]).toBeCloseTo(31 * beat, 6);
+    const riser = calls.find(([what]) => what === 'riser');
+    expect(riser?.[1]).toBeCloseTo(31 * beat, 6);
+    expect(seen.ramps.find(([, to]) => to === 0)?.[0]).toBeCloseTo(dropAt - beat, 2);
+    // The next track lands on the drop, at its own tempo, on its beat nearest to where it gets
+    // loud (4.1 s → 4.3 s on a 100 BPM grid from 0.1 s).
+    expect(inAtDrop).toBeCloseTo(4.3, 1);
+    expect(b.rates.every((r) => r === 1)).toBe(true);
+    expect(player.snapshot.index).toBe(1);
+    expect(a.playing).toBe(false);
+    expect(states.some((s) => s.drop === 'next' && s.transition === 'drop')).toBe(true);
+    expect(player.snapshot.drop).toBeUndefined();
+  });
+
+  it('drops back into the same track, with its filter open and its volume back', async () => {
+    const { effects } = fakeEffects();
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      analyzed(grids, points),
+      0,
+      effects,
+    );
+    await player.play();
+    await flush();
+    await run(30);
+    const [a] = decks as [FakeDeck];
+    const seen = landings(a);
+    expect(player.drop('here')).toBe(true);
+    expect(player.snapshot.canDrop).toEqual({ next: false, here: false });
+    await run(20, seen.step);
+    const start = seen.filters[0]?.[0] ?? 0;
+    const dropAt = start + 32 * beat;
+    expect(seen.filters.at(-1)).toEqual([expect.closeTo(dropAt, 2), 10]);
+    expect(seen.ramps.at(-1)).toEqual([expect.closeTo(dropAt, 2), 1]);
+    expect(player.snapshot).toMatchObject({ index: 0, drop: undefined });
+    expect(player.snapshot.canDrop.here).toBe(true);
+  });
+
+  it('shortens the build-up to the whole bars left, and offers nothing under one bar', async () => {
+    // Without a crossfade there is no planned transition to wait for: only the end limits it.
+    const { player, decks, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 0),
+      analyzed(grids, points),
+    );
+    await player.play();
+    await flush();
+    const [a] = decks as [FakeDeck];
+    // 195 s audible: about 3.5 bars (≈ 6.6 s) left from 188.4 s.
+    await run(188.4);
+    expect(player.drop('next')).toBe(true);
+    await run(1);
+    const sweep = a.highPasses[0] as FakeDeck['highPasses'][number];
+    expect(sweep[2]).toBeCloseTo((3 * 4 - 1) * beat, 6);
+
+    const late = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 0),
+      analyzed(grids, points),
+    );
+    await late.player.play();
+    await late.flush();
+    await late.run(193.5);
+    expect(late.player.snapshot.canDrop.next).toBe(false);
+    expect(late.player.drop('next')).toBe(false);
+  });
+
+  it('keeps an in-track drop clear of the planned transition', async () => {
+    const { player, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 8),
+      analyzed(grids, points),
+    );
+    await player.play();
+    await flush();
+    // The fade into the next track starts at 187 s: a bar of build-up no longer fits before it.
+    await run(185.5);
+    expect(player.snapshot.canDrop).toEqual({ next: true, here: false });
+  });
+
+  it('calls the drop off when skipping or pausing', async () => {
+    for (const action of ['skip', 'pause'] as const) {
+      const { effects, calls } = fakeEffects();
+      const { player, decks, run, flush } = await setup(
+        planOf([entry(0, 'local'), entry(1, 'local')], 8),
+        analyzed(grids, points),
+        0,
+        effects,
+      );
+      await player.play();
+      await flush();
+      await run(30);
+      const [a] = decks as [FakeDeck];
+      player.drop('here');
+      await run(5);
+      calls.length = 0;
+      player[action]();
+      expect(calls.map(([what]) => what)).toContain('cancel');
+      expect(a.highPasses.at(-1)?.[1]).toBe(10);
+      expect(player.snapshot.drop).toBeUndefined();
+    }
   });
 });

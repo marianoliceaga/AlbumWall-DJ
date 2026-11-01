@@ -1,6 +1,6 @@
 import { formatClock, type TimelineItem } from '@batidj/core';
 import type { PlayerState } from '../player/engine';
-import { TRANSITION_LABELS } from '../player/transitions';
+import { TRANSITION_LABELS, type DropMode } from '../player/transitions';
 
 interface Props {
   state: PlayerState;
@@ -14,6 +14,7 @@ interface Props {
   onPlay: () => void;
   onPause: () => void;
   onSkip: () => void;
+  onDrop: (mode: DropMode) => void;
   onStop: () => void;
 }
 
@@ -29,6 +30,7 @@ export function PlayerBar({
   onPlay,
   onPause,
   onSkip,
+  onDrop,
   onStop,
 }: Props) {
   const item = timeline[state.index];
@@ -36,11 +38,14 @@ export function PlayerBar({
   const playable = timeline.some((i) => i.entry.track.streamUrl);
   const playing = state.status === 'playing';
   const progress = totalSec > 0 ? Math.min(1, Math.max(0, state.sessionSec / totalSec)) : 0;
-  const transition = state.transition
-    ? ` · transición: ${TRANSITION_LABELS[state.transition]}`
-    : state.nextTransition && state.status === 'playing'
-      ? ` · próxima transición: ${TRANSITION_LABELS[state.nextTransition]}`
-      : '';
+  const transition =
+    state.drop === 'here'
+      ? ' · drop en esta pista'
+      : state.transition
+        ? ` · transición: ${TRANSITION_LABELS[state.transition]}`
+        : state.nextTransition && state.status === 'playing'
+          ? ` · próxima transición: ${TRANSITION_LABELS[state.nextTransition]}`
+          : '';
   const tempo =
     state.tempoPct !== 0
       ? ` · tempo ${state.tempoPct > 0 ? '+' : '−'}${Math.abs(state.tempoPct).toFixed(1).replace('.', ',')} %`
@@ -109,6 +114,26 @@ export function PlayerBar({
             aria-label="Detener"
           >
             ■
+          </button>
+          <button
+            type="button"
+            className="drop-button"
+            onClick={() => onDrop('next')}
+            disabled={!state.canDrop.next}
+            aria-pressed={state.drop === 'next'}
+            title="Tensión de hasta 8 compases (filtro y ruido que sube), un golpe de silencio y entra la siguiente pista a tope, donde suena fuerte."
+          >
+            Drop ▸ siguiente
+          </button>
+          <button
+            type="button"
+            className="drop-button"
+            onClick={() => onDrop('here')}
+            disabled={!state.canDrop.here}
+            aria-pressed={state.drop === 'here'}
+            title="Tensión de hasta 8 compases sobre esta pista, un golpe de silencio y vuelve a sonar entera."
+          >
+            Drop aquí
           </button>
         </div>
         <div className="progress">

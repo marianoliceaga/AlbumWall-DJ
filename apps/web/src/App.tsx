@@ -312,6 +312,7 @@ export function App() {
           onPlay={() => player.play()}
           onPause={player.pause}
           onSkip={player.skip}
+          onDrop={player.drop}
           onStop={player.stop}
         />
       )}

@@ -1,7 +1,7 @@
 import { crossfadeGains } from '@batidj/core';
-import type { Deck, Ticker } from './engine';
+import type { Deck, Effects, Ticker } from './engine';
 import masterWorkletUrl from './master.worklet.ts?worker&url';
-import { fadeOutCurve, type GainCurve } from './transitions';
+import { fadeOutCurve, FILTER_OPEN_HZ, type GainCurve } from './transitions';
 
 const CURVE_POINTS = 64;
 /** Low EQ "kill": a shelf under the bassline and kick, turned all the way down. */
@@ -9,6 +9,8 @@ const LOW_CUT_HZ = 200;
 const LOW_CUT_DB = -30;
 /** Time constant of a twist of the low EQ knob: quick, without clicks. */
 const KNOB_SEC = 0.015;
+/** Resonance of the build-up's high-pass filter: a little peak at the cutoff, like a DJ filter. */
+const HIGH_PASS_Q = 1.4;
 
 /**
  * A deck on an <audio> element routed through a low-shelf filter (the mixer's low EQ), a trim
@@ -17,6 +19,7 @@ const KNOB_SEC = 0.015;
  */
 class WebAudioDeck implements Deck {
   private readonly audio = new Audio();
+  private readonly highPass: BiquadFilterNode;
   private readonly lowShelf: BiquadFilterNode;
   private readonly trim: GainNode;
   private readonly gain: GainNode;
@@ -27,6 +30,10 @@ class WebAudioDeck implements Deck {
   constructor(private readonly context: AudioContext) {
     this.audio.crossOrigin = 'anonymous';
     this.audio.preload = 'auto';
+    this.highPass = context.createBiquadFilter();
+    this.highPass.type = 'highpass';
+    this.highPass.frequency.value = FILTER_OPEN_HZ;
+    this.highPass.Q.value = HIGH_PASS_Q;
     this.lowShelf = context.createBiquadFilter();
     this.lowShelf.type = 'lowshelf';
     this.lowShelf.frequency.value = LOW_CUT_HZ;
@@ -35,6 +42,7 @@ class WebAudioDeck implements Deck {
     this.gain = context.createGain();
     context
       .createMediaElementSource(this.audio)
+      .connect(this.highPass)
       .connect(this.lowShelf)
       .connect(this.trim)
       .connect(this.gain)
@@ -75,6 +83,8 @@ class WebAudioDeck implements Deck {
     this.gain.gain.cancelScheduledValues(now);
     this.lowShelf.gain.cancelScheduledValues(now);
     this.lowShelf.gain.setValueAtTime(0, now);
+    this.highPass.frequency.cancelScheduledValues(now);
+    this.highPass.frequency.setValueAtTime(FILTER_OPEN_HZ, now);
     if (this.audio.getAttribute('src')) {
       this.audio.removeAttribute('src');
       this.audio.load();
@@ -153,6 +163,16 @@ class WebAudioDeck implements Deck {
     else param.setValueAtTime(gain, now);
   }
 
+  sweepHighPass(hz: number, durationSec: number, delaySec: number): void {
+    const param = this.highPass.frequency;
+    const start = this.context.currentTime + Math.max(0, delaySec);
+    param.cancelScheduledValues(start);
+    param.setValueAtTime(Math.max(FILTER_OPEN_HZ, param.value), start);
+    // Exponential, so that the sweep rises evenly by ear (octave by octave).
+    if (durationSec > 0) param.exponentialRampToValueAtTime(hz, start + durationSec);
+    else param.setValueAtTime(hz, start);
+  }
+
   setRate(rate: number): void {
     this.audio.preservesPitch = true;
     this.audio.playbackRate = rate;
@@ -221,6 +241,73 @@ export function setMasterProcessing(on: boolean): void {
 export function audioContext(): AudioContext {
   sharedContext ??= new AudioContext();
   return sharedContext;
+}
+
+/** Riser: band-passed white noise rising from RISER_FROM_HZ to RISER_TO_HZ while it swells. */
+const RISER_FROM_HZ = 300;
+const RISER_TO_HZ = 7000;
+const RISER_GAIN = 0.35;
+
+/** Effects synthesized on the page (no samples), into the master bus with the decks. */
+class WebAudioEffects implements Effects {
+  private noise: AudioBuffer | undefined;
+  private playing: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+
+  constructor(private readonly context: AudioContext) {}
+
+  riser(durationSec: number, delaySec: number): void {
+    this.cancel();
+    const context = this.context;
+    const start = context.currentTime + Math.max(0, delaySec);
+    const end = start + Math.max(0.1, durationSec);
+    const source = context.createBufferSource();
+    source.buffer = this.noiseBuffer();
+    source.loop = true;
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 0.8;
+    band.frequency.setValueAtTime(RISER_FROM_HZ, start);
+    band.frequency.exponentialRampToValueAtTime(RISER_TO_HZ, end);
+    const gain = context.createGain();
+    // Swells slowly, then fast at the end; cut dead when the silence before the drop starts.
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(RISER_GAIN, end);
+    gain.gain.setValueAtTime(0, end);
+    source.connect(band).connect(gain).connect(masterInput(context));
+    source.start(start);
+    source.stop(end + 0.05);
+    const playing = { source, gain };
+    this.playing = playing;
+    source.onended = () => {
+      if (this.playing === playing) this.playing = undefined;
+      gain.disconnect();
+    };
+  }
+
+  cancel(): void {
+    const playing = this.playing;
+    if (!playing) return;
+    this.playing = undefined;
+    const now = this.context.currentTime;
+    playing.gain.gain.cancelScheduledValues(now);
+    playing.gain.gain.setTargetAtTime(0, now, 0.02);
+    playing.source.stop(now + 0.1);
+  }
+
+  /** Two seconds of white noise, made once and looped. */
+  private noiseBuffer(): AudioBuffer {
+    if (this.noise) return this.noise;
+    const rate = this.context.sampleRate;
+    const buffer = this.context.createBuffer(1, rate * 2, rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    this.noise = buffer;
+    return buffer;
+  }
+}
+
+export function createWebAudioEffects(): Effects {
+  return new WebAudioEffects(audioContext());
 }
 
 export function createWebAudioDeck(): Deck {

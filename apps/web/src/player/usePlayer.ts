@@ -3,7 +3,13 @@ import type { MixPlan } from '@batidj/core';
 import { decodeForAnalysis, workerAnalyzer } from './analysis-browser';
 import { AnalyzingBeatSource } from './analyzer';
 import { MixPlayer, type PlayerState, type Replacer } from './engine';
-import { createWebAudioDeck, intervalTicker, setMasterProcessing } from './webaudio';
+import type { DropMode } from './transitions';
+import {
+  createWebAudioDeck,
+  createWebAudioEffects,
+  intervalTicker,
+  setMasterProcessing,
+} from './webaudio';
 
 const IDLE: PlayerState = {
   status: 'idle',
@@ -11,6 +17,7 @@ const IDLE: PlayerState = {
   sessionSec: 0,
   beatMatched: false,
   tempoPct: 0,
+  canDrop: { next: false, here: false },
 };
 
 /**
@@ -78,6 +85,7 @@ export function usePlayer(
         if (state.notice) noticeRef.current(state.notice);
       },
       new AnalyzingBeatSource(decodeForAnalysis, workerAnalyzer()),
+      createWebAudioEffects(),
     );
     playerRef.current.setBeatSync(beatSync);
     playerRef.current.setNormalize(normalize);
@@ -112,6 +120,8 @@ export function usePlayer(
     },
     pause: () => playerRef.current?.pause(),
     skip: () => playerRef.current?.skip(),
+    /** Builds up and drops into the next track (`next`) or back into this one (`here`). */
+    drop: (mode: DropMode) => playerRef.current?.drop(mode),
     stop: () => playerRef.current?.stop(),
   };
 }
