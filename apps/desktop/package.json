@@ -1,7 +1,7 @@
 {
   "name": "@batidj/desktop",
   "productName": "BatiDJ",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "BatiDJ: sesiones automáticas por estilos, BPM y tramos de tiempo.",
   "author": "BatiDJ",
   "private": true,
