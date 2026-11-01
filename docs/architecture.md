@@ -406,6 +406,30 @@ Detalles:
   largas, más larga con cortes).
 - La barra muestra la transición en curso y la próxima prevista (puede cambiar mientras se analiza el audio).
 
+### Drop
+
+Dos botones de la barra lanzan un drop a mano (`MixPlayer.drop`). La parte pura está en `transitions.ts`:
+
+- **Tiempo** (`dropTiming`): empieza en el siguiente golpe de la rejilla de la pista que suena (sin rejilla, a su
+  BPM desde la pulsación) y dura `DROP_BARS` = 8 compases, o los compases enteros que quepan antes del límite;
+  con menos de uno no hay drop. Límite: el final audible de la pista para **Drop ▸ siguiente**; para **Drop aquí**,
+  además, el comienzo de la transición planificada (`plannedAt`), para no pisarla.
+- **Tensión**: durante los primeros 31 golpes de 32 (en 8 compases), un filtro paso alto con algo de resonancia
+  (Q 1,4) sube de 10 Hz a 1,2 kHz en curva exponencial (`Deck.sweepHighPass`, primer nodo de cada plato), y un
+  ruido blanco filtrado en banda que sube de 300 Hz a 7 kHz crece hasta −9 dB (`Effects.riser`, sintetizado en
+  `webaudio.ts` y mezclado en el bus maestro, así que pasa por el limitador). El último golpe es silencio.
+- **Drop ▸ siguiente**: es una transición más (`dropScript`, tipo `drop`): la entrante arranca antes en silencio y
+  se corrige hasta caer exactamente en el golpe del drop, a su propio tempo (el silencio tapa el cambio) y desde su
+  primer golpe a nivel pleno (`loudSec`, salta una intro de hasta 8 s).
+- **Drop aquí**: los mismos pasos sobre la pista que suena (`inTrackDropSteps`); en el drop el filtro se abre de
+  golpe y el volumen vuelve. Mientras dura no se planifica la transición siguiente.
+- Solo se ofrece reproduciendo, sin transición ni otro drop en marcha (`canDrop` en el estado). Saltar, pausar,
+  parar o un fallo de la pista lo cancelan: se corta el ruido, se abre el filtro y vuelve el volumen.
+
+Medido en Chromium con bucles de 125 BPM: barrido y ruido de 14,88 s (31 golpes), silencio total de un golpe
+(0,48 s) y la pista entra en el golpe a −3 dBFS. Tests del motor: tensión de 8 compases desde el siguiente golpe,
+entrante en su golpe fuerte y a su tempo, drop en la misma pista, acortado, límites y cancelación.
+
 ### Normalizar (−3 dB)
 
 Con «Normalizar (−3 dB)» activado (por defecto; se recuerda en el navegador), toda la sesión suena a un volumen
@@ -592,6 +616,7 @@ manuales mandan siempre.
 | D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                            |
 | D28 | Cinco transiciones de DJ elegidas por pista (tempos, géneros, final limpio, arranque fuerte), con el fundido por defecto | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre            |
 | D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                     |
+| D30 | Drop a mano con 8 compases de filtro y ruido sintetizado, un golpe de silencio y la entrante a su tempo                  | El silencio tapa el cambio de tempo y de tono; sin muestras de audio que distribuir                |
 
 ## Riesgos y preguntas abiertas
 

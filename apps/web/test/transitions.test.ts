@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { matchBeats, type BeatGrid } from '../src/player/beats';
 import {
   buildScript,
+  dropTiming,
+  inTrackDropSteps,
   endsCleanly,
   fadeOutCurve,
   firstAt,
@@ -210,5 +212,41 @@ describe('helpers', () => {
     expect(endsCleanly({ inSec: 0, loudSec: 0, outSec: 200, endSec: 201 })).toBe(true);
     expect(endsCleanly({ inSec: 0, loudSec: 0, outSec: 200, endSec: 215 })).toBe(false);
     expect(endsCleanly(undefined)).toBe(false);
+  });
+});
+
+describe('dropTiming', () => {
+  const g = grid(120, 0.1); // a beat every 0.5 s from 0.1 s
+
+  it('starts on the next beat and lands 8 bars later, with a beat of silence before', () => {
+    const t = dropTiming({ position: 50, rate: 1, grid: g }, 200);
+    expect(t?.startAt).toBeCloseTo(50.6, 9);
+    expect(t?.bars).toBe(8);
+    expect(t?.dropAt).toBeCloseTo(50.6 + 32 * 0.5, 9);
+    expect(t?.silenceAt).toBeCloseTo(50.6 + 31 * 0.5, 9);
+  });
+
+  it('shortens to the whole bars that fit, and gives up under one bar', () => {
+    expect(dropTiming({ position: 50, rate: 1, grid: g }, 57)?.bars).toBe(3);
+    expect(dropTiming({ position: 50, rate: 1, grid: g }, 52)).toBeUndefined();
+  });
+
+  it('follows the catalog tempo when there is no beat grid', () => {
+    const t = dropTiming({ position: 50, rate: 1, bpm: 100 }, 200);
+    expect(t?.startAt).toBeCloseTo(50.3, 9);
+    expect((t?.dropAt ?? 0) - (t?.startAt ?? 0)).toBeCloseTo(32 * 0.6, 9);
+    expect(dropTiming({ position: 50, rate: 1 }, 200)).toBeUndefined();
+  });
+
+  it('in the same track: sweep and riser, silence, then the filter opens and the sound is back', () => {
+    const t = dropTiming({ position: 50, rate: 1, grid: g }, 200);
+    if (!t) throw new Error('no timing');
+    const steps = inTrackDropSteps(t, 1);
+    expect(steps.map((x) => x.at)).toEqual([t.startAt, t.silenceAt, t.dropAt]);
+    expect(steps[0]?.highPass?.hz).toBe(1200);
+    expect(steps[0]?.highPass?.sec).toBeCloseTo(15.5, 9);
+    expect(steps[0]?.riser?.sec).toBeCloseTo(15.5, 9);
+    expect(steps[1]?.gain?.to).toBe(0);
+    expect(steps[2]).toMatchObject({ gain: { to: 1 }, highPass: { hz: 10, sec: 0 } });
   });
 });

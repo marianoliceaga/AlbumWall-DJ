@@ -2,11 +2,16 @@ import { playbackTimeline, type MixPlan, type TimelineItem } from '@batidj/core'
 import type { MixPoints } from '@batidj/analysis';
 import { gridCovers, matchBeats, type BeatGrid } from './beats';
 import {
+  dropScript,
+  dropTiming,
   endsCleanly,
+  FILTER_OPEN_HZ,
   firstAt,
+  inTrackDropSteps,
   LOOKAHEAD_SEC,
   planTransition,
   type GainCurve,
+  type DropMode,
   type Script,
   type Step,
   type TransitionContext,
@@ -39,6 +44,8 @@ export interface Deck {
   setLowCut(on: boolean, delaySec: number): void;
   /** Sets the track's leveling gain (separate from fades), moving to it over `rampSec`. */
   setLevel(gain: number, rampSec: number): void;
+  /** Moves the high-pass filter's cutoff to `hz` over `durationSec`, starting `delaySec` from now. */
+  sweepHighPass(hz: number, durationSec: number, delaySec: number): void;
   /** Playback speed (1 = as recorded); the pitch is kept. */
   setRate(rate: number): void;
   rate(): number;
@@ -89,6 +96,14 @@ export interface Ticker {
   every(ms: number, fn: () => void): () => void;
 }
 
+/** Sounds that are not tracks, mixed into the session's output. */
+export interface Effects {
+  /** A noise riser swelling for `durationSec` from `delaySec` from now, cut at its end. */
+  riser(durationSec: number, delaySec: number): void;
+  /** Silences any riser at once. */
+  cancel(): void;
+}
+
 export type PlayerStatus = 'idle' | 'playing' | 'paused' | 'ended';
 
 export interface PlayerState {
@@ -105,6 +120,10 @@ export interface PlayerState {
   transition?: TransitionKind | undefined;
   /** Transition planned into the next track (it may still change as its audio gets analyzed). */
   nextTransition?: TransitionKind | undefined;
+  /** Which drops can be started now (see MixPlayer.drop). */
+  canDrop: { next: boolean; here: boolean };
+  /** Drop under way, if any. */
+  drop?: DropMode | undefined;
   /** User-facing notice (Spanish) raised by this change only, e.g. a track that was skipped. */
   notice?: string;
 }
@@ -136,6 +155,16 @@ interface Mix {
   /** How long a jump takes to sound (learned from the last one): later jumps aim that far ahead. */
   leadSec: number;
 }
+
+/** A drop inside the playing track: its steps, applied on that deck as it plays. */
+interface InTrackDrop {
+  deck: Deck;
+  steps: Step[];
+  applied: number;
+  dropAt: number;
+}
+
+const NO_DROP = { next: false, here: false };
 
 const TICK_MS = 100;
 const TICK_SEC = TICK_MS / 1000;
@@ -184,6 +213,10 @@ export class MixPlayer {
   private normalize = true;
   /** Leveling gain each deck is at (see level). */
   private readonly levels = new Map<Deck, number>();
+  /** A drop inside the playing track, while it builds up. */
+  private inTrack: InTrackDrop | undefined;
+  /** Where the planned transition out of the current entry starts (limits an in-track drop). */
+  private plannedAt: number | undefined;
   private replacer: Replacer | undefined;
   /** Replacements tried per slot, so that a run of failures ends in a skip. */
   private readonly replacements = new Map<number, number>();
@@ -193,6 +226,7 @@ export class MixPlayer {
     sessionSec: 0,
     beatMatched: false,
     tempoPct: 0,
+    canDrop: NO_DROP,
   };
 
   constructor(
@@ -200,6 +234,7 @@ export class MixPlayer {
     private readonly ticker: Ticker,
     private readonly onChange: (state: PlayerState) => void,
     private readonly beats?: BeatSource,
+    private readonly effects?: Effects,
   ) {
     this.decks = [createDeck(), createDeck()];
     for (const deck of this.decks) deck.onError(() => this.failed(deck));
@@ -240,6 +275,8 @@ export class MixPlayer {
       tempoPct: 0,
       transition: undefined,
       nextTransition: undefined,
+      canDrop: NO_DROP,
+      drop: undefined,
     });
   }
 
@@ -284,10 +321,11 @@ export class MixPlayer {
 
   pause(): void {
     if (this.state.status !== 'playing') return;
+    this.cancelDrop();
     this.current?.deck.pause();
     this.outgoing?.deck.pause();
     this.stopTicker();
-    this.emit({ status: 'paused' });
+    this.emit({ status: 'paused', canDrop: NO_DROP });
   }
 
   /**
@@ -299,6 +337,7 @@ export class MixPlayer {
     if (!current || this.state.status !== 'playing') return;
     const mix = this.mix;
     const silent = mix?.to !== undefined && mix.from.deck.position() < mix.script.audibleAt;
+    this.cancelDrop();
     this.abandonMix();
     if (silent && this.outgoing) {
       this.outgoing.deck.fade('out', SKIP_FADE_SEC);
@@ -321,6 +360,8 @@ export class MixPlayer {
         tempoPct: 0,
         transition: undefined,
         nextTransition: undefined,
+        canDrop: NO_DROP,
+        drop: undefined,
       });
   }
 
@@ -329,6 +370,7 @@ export class MixPlayer {
     if (this.state.status !== 'playing') return;
     if (this.outgoing && this.reachedEnd(this.outgoing)) this.finishOutgoing();
     if (this.mix) this.drive(this.mix);
+    if (this.inTrack) this.driveInTrack(this.inTrack);
     const current = this.current;
     if (!current) {
       if (!this.outgoing) this.finish();
@@ -345,8 +387,115 @@ export class MixPlayer {
       beatMatched: mix?.to !== undefined && mix.started && mix.script.matched,
       tempoPct: Math.round((deck.rate() - 1) * 1000) / 10,
       transition: mix?.script.kind,
+      drop: mix?.script.kind === 'drop' ? 'next' : this.inTrack ? 'here' : undefined,
     });
-    if (!mix) this.advance(current);
+    if (!mix && !this.inTrack) this.advance(current);
+    this.emitCanDrop();
+  }
+
+  /**
+   * Starts a drop: from the next beat, up to DROP_BARS bars of build-up (a high-pass sweep and a
+   * noise riser), a beat of silence, then the next track (`next`) or this one again (`here`) at
+   * full power. Returns false when that drop is not possible now (see canDrop).
+   */
+  drop(mode: DropMode): boolean {
+    const current = this.current;
+    if (!current || !this.dropOptions()[mode]) return false;
+    const timing = this.dropTimingFor(current, mode);
+    if (!timing) return false;
+    if (mode === 'here') {
+      this.inTrack = {
+        deck: current.deck,
+        steps: inTrackDropSteps(timing, current.deck.rate()),
+        applied: 0,
+        dropAt: timing.dropAt,
+      };
+      this.emit({ drop: 'here', nextTransition: undefined });
+      this.driveInTrack(this.inTrack);
+    } else {
+      const next = this.nextPlayable(current.item.index + 1) as number;
+      const incoming = this.items[next] as TimelineItem;
+      this.startMix(
+        current,
+        next,
+        incoming,
+        dropScript(this.contextFor(current, incoming), timing),
+      );
+      this.emit({ drop: 'next' });
+    }
+    this.emitCanDrop();
+    return true;
+  }
+
+  /** Drops possible right now: playing, no transition or drop under way, and room for a bar. */
+  private dropOptions(): { next: boolean; here: boolean } {
+    const current = this.current;
+    if (this.state.status !== 'playing' || !current || this.mix || this.inTrack || this.outgoing)
+      return NO_DROP;
+    const hasNext = this.nextPlayable(current.item.index + 1) !== undefined;
+    return {
+      next: hasNext && this.dropTimingFor(current, 'next') !== undefined,
+      here: this.dropTimingFor(current, 'here') !== undefined,
+    };
+  }
+
+  /**
+   * A drop into the next track has until the end of this one; a drop inside it, until the planned
+   * transition out of it starts.
+   */
+  private dropTimingFor(current: Active, mode: DropMode) {
+    const end = this.endOf(current);
+    const limit = mode === 'here' ? Math.min(end, this.plannedAt ?? end) : end;
+    const grid = [this.beats?.grid(current.item, 'in'), this.beats?.grid(current.item, 'out')].find(
+      (g): g is BeatGrid => g !== undefined && gridCovers(g, current.deck.position()),
+    );
+    return dropTiming(
+      {
+        position: current.deck.position(),
+        rate: current.deck.rate(),
+        grid,
+        bpm: current.item.entry.track.bpm?.bpm ?? current.item.entry.effectiveBpm,
+      },
+      limit,
+    );
+  }
+
+  private emitCanDrop(): void {
+    const options = this.dropOptions();
+    const was = this.state.canDrop;
+    if (was.next !== options.next || was.here !== options.here) this.emit({ canDrop: options });
+  }
+
+  /** Applies the in-track drop's steps that are due, and ends it once it has landed. */
+  private driveInTrack(drop: InTrackDrop): void {
+    if (this.current?.deck !== drop.deck) {
+      this.cancelDrop();
+      return;
+    }
+    const position = drop.deck.position();
+    const rate = drop.deck.rate();
+    const horizon = position + LOOKAHEAD_SEC * rate;
+    while (drop.applied < drop.steps.length) {
+      const step = drop.steps[drop.applied] as Step;
+      if (step.at > horizon) break;
+      this.apply(step, drop.deck, Math.max(0, (step.at - position) / rate));
+      drop.applied++;
+    }
+    if (drop.applied === drop.steps.length && position >= drop.dropAt) {
+      this.inTrack = undefined;
+      this.emit({ drop: undefined });
+    }
+  }
+
+  /** Calls off an in-track drop and gives the track back its sound. */
+  private cancelDrop(): void {
+    const drop = this.inTrack;
+    if (!drop) return;
+    this.inTrack = undefined;
+    this.effects?.cancel();
+    drop.deck.sweepHighPass(FILTER_OPEN_HZ, 0, 0);
+    drop.deck.ramp(1, 0.05, 0, 'linear');
+    this.emit({ drop: undefined });
   }
 
   /**
@@ -359,6 +508,7 @@ export class MixPlayer {
     // Remaining wall-clock time: a track sped up to match the previous one ends sooner.
     const remaining = (this.endOf(current) - deck.position()) / deck.rate();
     if (next === undefined || item.fadeOutSec <= 0) {
+      this.plannedAt = undefined;
       this.announce(next === undefined ? undefined : 'end-to-end');
       if (deck.ended() || remaining <= item.fadeOutSec) this.handOver(current, item.fadeOutSec);
       return;
@@ -369,11 +519,17 @@ export class MixPlayer {
     }
     const incoming = this.items[next] as TimelineItem;
     const script = planTransition(this.contextFor(current, incoming));
+    this.plannedAt = firstAt(script);
     if (deck.position() < firstAt(script) - LOOKAHEAD_SEC * deck.rate()) {
       this.announce(script.kind);
       return;
     }
+    this.startMix(current, next, incoming, script);
+  }
+
+  private startMix(current: Active, next: number, incoming: TimelineItem, script: Script): void {
     this.returning = undefined;
+    this.plannedAt = undefined;
     this.mix = {
       script,
       next,
@@ -455,6 +611,8 @@ export class MixPlayer {
   private apply(step: Step, deck: Deck, delaySec: number): void {
     if (step.gain) deck.ramp(step.gain.to, step.gain.sec, delaySec, step.gain.curve);
     if (step.lowCut !== undefined) deck.setLowCut(step.lowCut, delaySec);
+    if (step.highPass) deck.sweepHighPass(step.highPass.hz, step.highPass.sec, delaySec);
+    if (step.riser) this.effects?.riser(step.riser.sec, delaySec);
   }
 
   private beginMix(mix: Mix, position: number): void {
@@ -490,6 +648,10 @@ export class MixPlayer {
     this.mix = undefined;
     mix.from.deck.setLowCut(false, 0);
     mix.to?.deck.setLowCut(false, 0);
+    if (mix.script.kind === 'drop') {
+      this.effects?.cancel();
+      mix.from.deck.sweepHighPass(FILTER_OPEN_HZ, 0, 0);
+    }
   }
 
   /**
@@ -677,6 +839,7 @@ export class MixPlayer {
   private failed(deck: Deck): void {
     const active = this.current?.deck === deck ? this.current : undefined;
     if (!active) return;
+    this.cancelDrop();
     const { index, entry } = active.item;
     const from = this.outgoing;
     const left = from ? (this.endOf(from) - from.deck.position()) / from.deck.rate() : 0;
@@ -760,7 +923,13 @@ export class MixPlayer {
   private finish(): void {
     this.stopTicker();
     this.current = undefined;
-    this.emit({ status: 'ended', transition: undefined, nextTransition: undefined });
+    this.emit({
+      status: 'ended',
+      transition: undefined,
+      nextTransition: undefined,
+      canDrop: NO_DROP,
+      drop: undefined,
+    });
   }
 
   private nextPlayable(from: number): number | undefined {
@@ -772,6 +941,9 @@ export class MixPlayer {
 
   private stopDecks(): void {
     for (const deck of this.decks) deck.stop();
+    this.effects?.cancel();
+    this.inTrack = undefined;
+    this.plannedAt = undefined;
     this.current = undefined;
     this.outgoing = undefined;
     this.mix = undefined;

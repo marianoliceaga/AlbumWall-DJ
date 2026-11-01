@@ -14,7 +14,7 @@ import { alignedStart, gridCovers, type BeatGrid, type BeatMatch } from './beats
  * - bass-swap: a longer beatmix where the next track comes in without bass; after a phrase the
  *   basslines are swapped, and the outgoing track, now without bass, fades out over another one.
  */
-export type TransitionKind = 'fade' | 'end-to-end' | 'cut' | 'phrase' | 'bass-swap';
+export type TransitionKind = 'fade' | 'end-to-end' | 'cut' | 'phrase' | 'bass-swap' | 'drop';
 
 /** Spanish names for the UI. */
 export const TRANSITION_LABELS: Record<TransitionKind, string> = {
@@ -23,6 +23,7 @@ export const TRANSITION_LABELS: Record<TransitionKind, string> = {
   cut: 'corte',
   phrase: 'mezcla de una frase',
   'bass-swap': 'cambio de bajos',
+  drop: 'drop',
 };
 
 export type GainCurve = 'linear' | 'fade-out';
@@ -34,6 +35,10 @@ export interface Step {
   gain?: { to: number; sec: number; curve: GainCurve };
   /** Bass removed (true) or restored (false), like a mixer's low EQ turned down or back to noon. */
   lowCut?: boolean;
+  /** High-pass filter cutoff moving to `hz` over `sec` (FILTER_OPEN_HZ lets everything through). */
+  highPass?: { hz: number; sec: number };
+  /** A noise riser swelling for `sec`, cut at its end. */
+  riser?: { sec: number };
 }
 
 /**
@@ -229,6 +234,9 @@ export function buildScript(kind: TransitionKind, ctx: TransitionContext): Scrip
       return beatmix(ctx, 'phrase');
     case 'bass-swap':
       return beatmix(ctx, 'bass-swap');
+    case 'drop':
+      // Only on demand (see dropScript): it needs a press of the button and its timing.
+      return undefined;
   }
 }
 
@@ -391,6 +399,80 @@ function beatAtOrBefore(grid: BeatGrid, x: number): number {
 function nearestBeat(grid: BeatGrid, x: number): number {
   const p = period(grid);
   return grid.beatSec + Math.round((x - grid.beatSec) / p) * p;
+}
+
+/** Drops: a build-up of this many bars at most, from the next beat, ended by one beat of silence. */
+export const DROP_BARS = 8;
+/** High-pass cutoff with the filter open (inaudible), and where the build-up's sweep ends. */
+export const FILTER_OPEN_HZ = 10;
+const SWEEP_TOP_HZ = 1200;
+
+export type DropMode = 'next' | 'here';
+
+/** When a drop pressed now would build up and land; all positions of the playing track. */
+export interface DropTiming {
+  /** Build-up start: the next beat. */
+  startAt: number;
+  /** One beat of silence before the drop. */
+  silenceAt: number;
+  /** The drop: the next track (or this one, back in full) lands here. */
+  dropAt: number;
+  bars: number;
+}
+
+/**
+ * Timing of a drop pressed with the track at `position`: from the next beat, DROP_BARS bars of
+ * build-up or as many whole bars as fit before `limit`, or undefined when not even one does.
+ * Without a beat grid the bars follow `bpm` from the press (not locked to the beat).
+ */
+export function dropTiming(
+  out: { position: number; rate: number; grid?: BeatGrid | undefined; bpm?: number | undefined },
+  limit: number,
+): DropTiming | undefined {
+  const grid = usable(out.grid, out.position);
+  const p = grid ? period(grid) : out.bpm ? 60 / out.bpm : undefined;
+  if (!p) return undefined;
+  const earliest = out.position + LOOKAHEAD_SEC * out.rate;
+  const startAt = grid ? beatAtOrBefore(grid, earliest - 1e-6) + p : earliest;
+  const bars = Math.min(DROP_BARS, Math.floor((limit - startAt) / (4 * p) + 1e-9));
+  if (bars < 1) return undefined;
+  const dropAt = startAt + bars * 4 * p;
+  return { startAt, silenceAt: dropAt - p, dropAt, bars };
+}
+
+/** Build-up on the playing track: high-pass sweep and noise riser, then a beat of silence. */
+function buildUp(t: DropTiming, rate: number): Step[] {
+  const sec = (t.silenceAt - t.startAt) / rate;
+  return [
+    { at: t.startAt, deck: 'out', highPass: { hz: SWEEP_TOP_HZ, sec }, riser: { sec } },
+    { at: t.silenceAt, deck: 'out', gain: { to: 0, sec: SWITCH_SEC, curve: 'linear' } },
+  ];
+}
+
+/** Drop into the next track: it lands at full volume and at its own tempo, where it gets loud. */
+export function dropScript(ctx: TransitionContext, t: DropTiming): Script {
+  return {
+    kind: 'drop',
+    ...comeIn(ctx, t.dropAt, entryPoint(ctx, true)),
+    endAt: t.dropAt,
+    steps: sortSteps([
+      ...buildUp(t, ctx.out.rate),
+      { at: t.dropAt, deck: 'in', gain: { to: 1, sec: SWITCH_SEC, curve: 'linear' } },
+    ]),
+  };
+}
+
+/** Drop inside the playing track: after the build-up and the silence it comes back in full. */
+export function inTrackDropSteps(t: DropTiming, rate: number): Step[] {
+  return [
+    ...buildUp(t, rate),
+    {
+      at: t.dropAt,
+      deck: 'out',
+      gain: { to: 1, sec: SWITCH_SEC, curve: 'linear' },
+      highPass: { hz: FILTER_OPEN_HZ, sec: 0 },
+    },
+  ];
 }
 
 /**
