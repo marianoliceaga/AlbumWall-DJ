@@ -37,6 +37,13 @@ pulsa «Generar sesión» y luego «Reproducir». Las pistas se encadenan con fu
 «Ajustes avanzados»). En la gráfica o en la lista puedes pulsar una pista para empezar desde ella, y exportar la
 sesión en JSON o como lista M3U.
 
+**Estilos:** el campo empieza vacío. Al escribir sugiere estilos para el que estás escribiendo (el primero o
+cualquiera después de una coma), agrupados por familia: House, Disco y afines, Techno, Trance, Breaks y Electro, UK
+Bass y Club, Drum & Bass, Hard Dance, EDM y Crossover, Latino y urbano, Afro y global, Hip-hop y R&B, y Otros. Con
+las flechas y Enter, o con un clic, se completa y queda listo para el siguiente. Cada estilo trae su rango de BPM
+típico (para corregir lecturas a mitad o al doble de tempo) y sus estilos vecinos (los que la tabla de referencia
+dice que enganchan con él), que se usan cuando no hay pistas suficientes de los elegidos.
+
 Mientras suena, sin cortar la pista actual:
 
 - **Fijar** una pista la conserva en su sitio pase lo que pase.
@@ -203,6 +210,16 @@ La música de Audius es de sus artistas: BatiDJ muestra el nombre y, con `--json
 - [`docs/api-notes.md`](docs/api-notes.md): qué permiten hoy Audius, los archivos locales, Spotify y otras APIs.
 - [`docs/architecture.md`](docs/architecture.md): módulos, modelo de dominio, planificador, reproducción y
   decisiones.
+
+### Publicar un release
+
+1. Sube la versión en `apps/desktop/package.json` con un PR (como el #12) y fusiónalo.
+2. En GitHub, **Actions → Release → Run workflow** sobre `main`, con esa misma versión (p. ej. `1.0.1`).
+
+El workflow (`.github/workflows/release.yml`) comprueba que la versión coincide con `package.json` y que el tag no
+existe; compila y prueba los dos `.exe` con el mismo workflow de Windows; y publica el release `1.0.1` (tag sin
+`v`, como los anteriores) como el último, con el portátil, el instalador, `SHA256SUMS.txt` y notas generadas a
+partir de los PRs.
 
 ## Desarrollo
 

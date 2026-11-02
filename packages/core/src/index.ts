@@ -23,8 +23,12 @@ export {
   neighborStyles,
   normalizeStyle,
   parseStyleList,
+  STYLE_SUGGESTIONS,
   STYLE_TEMPO_RANGES,
+  styleFamily,
+  type StyleGroup,
 } from './styles';
+export { OTHER_FAMILY, STYLE_ROWS, type StyleRow } from './style-catalog';
 export { bandDeviationPct, idealDeviationPct, pickEffectiveBpm, TEMPO_FACTORS } from './tempo';
 export { formatClock } from './time';
 export { applyOverrides, type BpmOverride, type BpmOverrides } from './overrides';

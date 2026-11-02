@@ -1,3 +1,5 @@
+import { OTHER_FAMILY, OTHER_STYLES, STYLE_ROWS } from './style-catalog';
+
 const ALIASES: Record<string, string> = {
   dnb: 'drum and bass',
   'd and b': 'drum and bass',
@@ -16,6 +18,7 @@ const ALIASES: Record<string, string> = {
   'latin trap': 'trap latino',
   'hipnotic techno': 'hypnotic techno',
   'minimal tech': 'minimal techno',
+  synthpop: 'synth pop',
 };
 
 /** Lowercase, accent-free, single-spaced style name with common aliases resolved. */
@@ -41,11 +44,8 @@ export function parseStyleList(text: string): string[] {
   return out;
 }
 
-/**
- * Typical tempo range per style, used to settle ×2/×½ disagreements between BPM sources
- * and to shape the synthetic catalog. Configurable by passing a different table.
- */
-export const STYLE_TEMPO_RANGES: Record<string, readonly [number, number]> = {
+/** Tempo ranges for styles the catalog has no range for (or does not list). */
+const BASE_TEMPO_RANGES: Record<string, readonly [number, number]> = {
   house: [118, 130],
   'deep house': [115, 125],
   'tech house': [122, 130],
@@ -79,8 +79,22 @@ export const STYLE_TEMPO_RANGES: Record<string, readonly [number, number]> = {
   salsa: [150, 210],
 };
 
+/**
+ * Typical tempo range per style, used to settle ×2/×½ disagreements between BPM sources
+ * and to shape the synthetic catalog: the style catalog's ranges, over the base ones.
+ * Configurable by passing a different table.
+ */
+export const STYLE_TEMPO_RANGES: Record<string, readonly [number, number]> = {
+  ...BASE_TEMPO_RANGES,
+  ...Object.fromEntries(
+    STYLE_ROWS.flatMap(({ bpm, names }) =>
+      bpm ? names.map((name) => [normalizeStyle(name), bpm] as const) : [],
+    ),
+  ),
+};
+
 /** Styles close enough to stand in for each other when candidates are scarce (symmetric). */
-const NEIGHBOR_PAIRS: readonly (readonly [string, string])[] = [
+const BASE_NEIGHBOR_PAIRS: readonly (readonly [string, string])[] = [
   ['house', 'deep house'],
   ['house', 'tech house'],
   ['house', 'nu disco'],
@@ -121,14 +135,56 @@ const NEIGHBOR_PAIRS: readonly (readonly [string, string])[] = [
   ['pop', 'rock'],
 ];
 
+/**
+ * Plus, from the catalog: the names of one row (variants of one style) and the styles a row's note
+ * says it mixes into.
+ */
+const NEIGHBOR_PAIRS: readonly (readonly [string, string])[] = [
+  ...BASE_NEIGHBOR_PAIRS,
+  ...STYLE_ROWS.flatMap((row) => {
+    const names = row.names.map(normalizeStyle);
+    const pairs: [string, string][] = [];
+    names.forEach((a, i) => names.slice(i + 1).forEach((b) => pairs.push([a, b])));
+    for (const link of row.links ?? [])
+      for (const a of names) pairs.push([a, normalizeStyle(link)]);
+    return pairs;
+  }),
+];
+
 export function neighborStyles(style: string): string[] {
   const s = normalizeStyle(style);
   const out: string[] = [];
   for (const [a, b] of NEIGHBOR_PAIRS) {
-    if (a === s) out.push(b);
-    else if (b === s) out.push(a);
+    const other = a === s ? b : b === s ? a : undefined;
+    if (other !== undefined && other !== s && !out.includes(other)) out.push(other);
   }
   return out;
+}
+
+/** Suggestions for the styles field, grouped by family; each style appears once. */
+export interface StyleGroup {
+  family: string;
+  styles: readonly string[];
+}
+
+const FAMILY_OF = new Map<string, string>();
+
+export const STYLE_SUGGESTIONS: readonly StyleGroup[] = (() => {
+  const groups = new Map<string, string[]>();
+  const add = (family: string, name: string) => {
+    const key = normalizeStyle(name);
+    if (FAMILY_OF.has(key)) return;
+    FAMILY_OF.set(key, family);
+    groups.set(family, [...(groups.get(family) ?? []), name]);
+  };
+  for (const row of STYLE_ROWS) for (const name of row.names) add(row.family, name);
+  for (const name of OTHER_STYLES) add(OTHER_FAMILY, name);
+  return [...groups].map(([family, styles]) => ({ family, styles }));
+})();
+
+/** Family a style belongs to in the suggestions, if it is one of them. */
+export function styleFamily(style: string): string | undefined {
+  return FAMILY_OF.get(normalizeStyle(style));
 }
 
 /**

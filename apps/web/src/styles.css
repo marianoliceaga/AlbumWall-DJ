@@ -869,3 +869,49 @@ button.round {
 .plan-list tr.active .cover-placeholder {
   background: var(--grid);
 }
+
+/* Styles field with grouped suggestions */
+
+.combo {
+  position: relative;
+}
+
+.combo input {
+  width: 100%;
+}
+
+.combo-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-bottom: 4px;
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+  background: var(--surface-1);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.15);
+}
+
+.combo-group {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px 2px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.combo-option {
+  padding: 4px 10px 4px 16px;
+  cursor: pointer;
+}
+
+.combo-option.active {
+  background: var(--surface-2);
+}

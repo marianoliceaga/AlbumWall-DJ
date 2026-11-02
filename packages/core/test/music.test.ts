@@ -121,7 +121,12 @@ describe('styles', () => {
   it('knows symmetric neighbours', () => {
     expect(neighborStyles('vallenato')).toEqual(['cumbia', 'cumbia colombiana']);
     expect(neighborStyles('cumbia')).toContain('vallenato');
-    expect(neighborStyles('Cumbia Villera')).toEqual(['cumbia', 'cumbia argentina']);
+    expect(neighborStyles('Cumbia Villera')).toEqual([
+      'cumbia',
+      'cumbia argentina',
+      'rkt',
+      'turreo',
+    ]);
     expect(neighborStyles('desconocido')).toEqual([]);
   });
 

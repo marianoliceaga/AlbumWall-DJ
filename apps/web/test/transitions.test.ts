@@ -88,6 +88,22 @@ describe('preferredTransitions', () => {
   });
 });
 
+describe('style families', () => {
+  it('knows the catalog styles: bass swap for its dance families, cuts for its songs', () => {
+    const dance = context({
+      out: { grid: grid(124), styles: ['Organic House'] },
+      in: { grid: grid(125), styles: ['Hardgroove'] },
+      match: true,
+    });
+    expect(preferredTransitions(dance)[0]).toBe('bass-swap');
+    const songs = context({
+      out: { grid: grid(128), styles: ['RKT'] },
+      in: { grid: grid(96), styles: ['Afrobeats'], loud: 2 },
+    });
+    expect(preferredTransitions(songs)).toEqual(['cut', 'fade']);
+  });
+});
+
 describe('scripts', () => {
   it('fade: drops the outgoing track over the crossfade and brings the next one in at full volume', () => {
     const script = buildScript('fade', context({}));

@@ -3,42 +3,7 @@ import type { Catalog } from '../api';
 import { errorsFor, type FormState } from '../form';
 import { FieldErrors } from './FieldErrors';
 import { SegmentEditor } from './SegmentEditor';
-
-const STYLE_SUGGESTIONS = [
-  'cumbia villera',
-  'cumbia argentina',
-  'cumbia colombiana',
-  'reggaeton',
-  'trap latino',
-  'trap',
-  'hip hop',
-  'rap',
-  'house',
-  'deep house',
-  'tech house',
-  'progressive house',
-  'tribal house',
-  'acid house',
-  'afro house',
-  'techno',
-  'melodic techno',
-  'minimal techno',
-  'hypnotic techno',
-  'acid techno',
-  'salsa',
-  'merengue',
-  'pop',
-  'rock',
-  'funk',
-  'disco',
-  'nu disco',
-  'trance',
-  'drum and bass',
-  'dubstep',
-  'latin',
-  'downtempo',
-  'lo-fi',
-];
+import { StyleInput } from './StyleInput';
 
 const CATALOG_LABELS: Record<Catalog, string> = {
   audius: 'Audius',
@@ -85,17 +50,11 @@ export function SessionForm({
 
       <label className="field">
         <span>Estilos</span>
-        <input
-          list="style-suggestions"
+        <StyleInput
           value={form.styles}
-          onChange={(e) => set('styles', e.target.value)}
+          onChange={(styles) => set('styles', styles)}
           placeholder="p. ej. deep house, nu disco"
         />
-        <datalist id="style-suggestions">
-          {STYLE_SUGGESTIONS.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
         <small className="hint">Uno o varios, separados por comas.</small>
       </label>
 
