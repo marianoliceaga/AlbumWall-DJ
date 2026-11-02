@@ -4,6 +4,8 @@ name: Desktop (Windows)
 # keeps them as downloadable artifacts of the run.
 on:
   workflow_dispatch:
+  # The release workflow builds through this one, so that what it publishes passed the same tests.
+  workflow_call:
   push:
     branches: [main]
     paths: &app-paths
@@ -19,8 +21,9 @@ on:
 permissions:
   contents: read
 
+# Per calling workflow: a push to main must not cancel the build of a release.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

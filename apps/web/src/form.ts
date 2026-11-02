@@ -21,7 +21,7 @@ export interface FormState {
 }
 
 export const DEFAULT_FORM: FormState = {
-  styles: 'techno',
+  styles: '',
   bpmMin: '125',
   bpmMax: '132',
   mode: 'duration',

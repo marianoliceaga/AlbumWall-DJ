@@ -1,5 +1,5 @@
 import type { MixPoints } from '@batidj/analysis';
-import { normalizeStyle } from '@batidj/core';
+import { normalizeStyle, styleFamily } from '@batidj/core';
 import { alignedStart, gridCovers, type BeatGrid, type BeatMatch } from './beats';
 
 /**
@@ -170,8 +170,13 @@ const SONGS = new Set([
   'moombahton',
 ]);
 
+/** Families of the style catalog whose styles count as four-on-the-floor, or as songs. */
+const DANCE_FAMILIES = new Set(['House', 'Disco y afines', 'Techno', 'Trance', 'Hard Dance']);
+const SONG_FAMILIES = new Set(['Latino y urbano', 'Afro y global', 'Hip-hop y R&B']);
+
 function inFamily(styles: readonly string[], family: Set<string>): boolean {
-  return styles.length > 0 && styles.some((s) => family.has(normalizeStyle(s)));
+  const families = family === FOUR_ON_THE_FLOOR ? DANCE_FAMILIES : SONG_FAMILIES;
+  return styles.some((s) => family.has(normalizeStyle(s)) || families.has(styleFamily(s) ?? ''));
 }
 
 /** True when the track goes from full level to silence at once (no fade-out). */
