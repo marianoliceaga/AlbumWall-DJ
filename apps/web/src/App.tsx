@@ -180,9 +180,9 @@ export function App() {
             <div className="card empty">
               <h2>Tu sesión aparecerá aquí</h2>
               <p className="muted">
-                Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión». AlbumWall-DJ
-                buscará pistas, las ordenará para que el BPM siga la curva y las mezclará como un
-                DJ.
+                Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión».
+                AlbumWall-DJ buscará pistas, las ordenará para que el BPM siga la curva y las
+                mezclará como un DJ.
               </p>
             </div>
           )}
