@@ -14,7 +14,9 @@ async function tempDir(): Promise<string> {
 describe('data location', () => {
   it('keeps the data next to the portable .exe', () => {
     const exeDir = join('E:', 'Apps');
-    expect(dataLocation({ PORTABLE_EXECUTABLE_DIR: exeDir }, '/home/u/.config/AlbumWall-DJ')).toEqual({
+    expect(
+      dataLocation({ PORTABLE_EXECUTABLE_DIR: exeDir }, '/home/u/.config/AlbumWall-DJ'),
+    ).toEqual({
       dir: join(exeDir, PORTABLE_DATA_FOLDER),
       portable: true,
     });

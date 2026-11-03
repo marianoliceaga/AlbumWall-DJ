@@ -41,15 +41,53 @@ export interface LocalTrackMetadata {
 
 export type MetadataReader = (path: string) => Promise<LocalTrackMetadata>;
 
-/** Reads tags with music-metadata (ID3, Vorbis comments, MP4 atoms…). */
+type NativeTags = Record<string, readonly { id: string; value: unknown }[]>;
+
+/** Field names (lowercase, without "TXXX:" or iTunes "----:" prefixes) that hold the tempo or key. */
+const BPM_FIELDS = ['tbpm', 'bpm', 'tmpo', 'tempo'];
+const KEY_FIELDS = ['tkey', 'initialkey', 'initial key', 'key'];
+
+/** First value of any of `fields` in any tag format (ID3 in MP3 or WAV, Vorbis, MP4, APE…). */
+function nativeValue(native: NativeTags, fields: readonly string[]): string | undefined {
+  for (const field of fields) {
+    for (const tags of Object.values(native)) {
+      for (const tag of tags) {
+        const id = tag.id
+          .toLowerCase()
+          .replace(/^txxx:/, '')
+          .replace(/^----:com\.apple\.itunes:/, '');
+        if (id !== field) continue;
+        const value = typeof tag.value === 'number' ? String(tag.value) : tag.value;
+        if (typeof value === 'string' && value.trim()) return value.trim();
+      }
+    }
+  }
+  return undefined;
+}
+
+/** A tempo as written by DJ software: "124", "123.97" or "123,97". */
+function parseBpm(text: string | undefined): number | undefined {
+  if (!text) return undefined;
+  const bpm = Number.parseFloat(text.replace(',', '.'));
+  return Number.isFinite(bpm) && bpm >= 40 && bpm <= 300 ? Math.round(bpm * 100) / 100 : undefined;
+}
+
+/**
+ * Reads tags with music-metadata. BPM and key come from the raw fields of any tag format, so
+ * that MP3 and WAV (ID3 chunk) behave alike: TBPM keeps its decimals, and BPM or key written only
+ * as custom fields (TXXX:BPM, TXXX:INITIALKEY, TXXX:KEY, Vorbis or iTunes ones) are found too.
+ */
 export async function readTags(path: string): Promise<LocalTrackMetadata> {
   const { parseFile } = await import('music-metadata');
   const meta = await parseFile(path, { duration: true, skipCovers: true });
+  const native = meta.native as NativeTags;
   const out: LocalTrackMetadata = { genres: meta.common.genre ?? [] };
   if (meta.common.title) out.title = meta.common.title;
   if (meta.common.artist) out.artist = meta.common.artist;
-  if (meta.common.bpm) out.bpm = meta.common.bpm;
-  if (meta.common.key) out.key = meta.common.key;
+  const bpm = parseBpm(nativeValue(native, BPM_FIELDS)) ?? parseBpm(String(meta.common.bpm ?? ''));
+  if (bpm) out.bpm = bpm;
+  const key = nativeValue(native, KEY_FIELDS) ?? meta.common.key;
+  if (key) out.key = key;
   if (meta.format.duration) out.durationSec = meta.format.duration;
   return out;
 }
@@ -155,7 +193,8 @@ export class LocalLibraryProvider implements CatalogProvider {
     for (const path of files) {
       try {
         const info = await stat(path);
-        const key = `tags:${path}:${info.size}:${info.mtimeMs}`;
+        // v2: decimal BPM and custom BPM/key fields (TXXX…) are read now; re-read older entries.
+        const key = `tags2:${path}:${info.size}:${info.mtimeMs}`;
         let meta = this.options.cache?.get<LocalTrackMetadata>(key);
         if (!meta) {
           meta = await this.readMetadata(path);

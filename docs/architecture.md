@@ -226,12 +226,12 @@ la tolerancia máxima de las relajaciones, 8 %) y junta los resultados sin dupli
 
 ### Política por fuente (`PROVIDER_POLICIES` en `core`)
 
-| Fuente           | ¿Puede solapar (fundidos)? | Motivo                                         |
-| ---------------- | -------------------------- | ---------------------------------------------- |
+| Fuente           | ¿Puede solapar (fundidos)? | Motivo                                               |
+| ---------------- | -------------------------- | ---------------------------------------------------- |
 | Audius           | Sí                         | El MP3 pasa por AlbumWall-DJ; la licencia lo permite |
-| Archivos locales | Sí                         | Audio del propio usuario                       |
-| Sintético        | Sí                         | Pruebas                                        |
-| Spotify          | **No**                     | La Developer Policy prohíbe solapar y mezclar  |
+| Archivos locales | Sí                         | Audio del propio usuario                             |
+| Sintético        | Sí                         | Pruebas                                              |
+| Spotify          | **No**                     | La Developer Policy prohíbe solapar y mezclar        |
 
 El reproductor de la fase 3 hará **fundidos reales** entre pistas de Audius o locales (Web Audio) y transiciones
 secuenciales solo con Spotify.

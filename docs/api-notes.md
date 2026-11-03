@@ -41,6 +41,11 @@ recoge qué ofrecen hoy las APIs que usa AlbumWall-DJ y qué implica cada punto 
 
 - Etiquetas leídas con `music-metadata` (MIT): `bpm` (ID3 `TBPM`), `key` (`TKEY`; se aceptan Camelot, Open Key y
   nombres), `genre`, título, artista y duración. Formatos: MP3, FLAC, M4A/AAC, OGG/Opus, WAV y AIFF.
+- BPM y tonalidad se toman de los campos crudos de cualquier formato de etiqueta (`native`), así MP3 y WAV con
+  etiqueta ID3 (fragmento `id3 ` o `ID3 `) se leen igual: `TBPM` conserva los decimales (`music-metadata` los trunca
+  en `common.bpm`: 123,97 → 123) y se aceptan campos propios `TXXX:BPM`, `TXXX:INITIALKEY` y `TXXX:KEY` (o sus
+  equivalentes Vorbis/iTunes). La caché de etiquetas usa claves `tags2:` para releer lo leído con la versión
+  anterior.
 - Sin título ni artista en las etiquetas se usa el nombre del archivo («Artista - Título»). Las **carpetas cuentan
   como estilos**, porque muchos DJ organizan su música por género.
 - Las pistas sin BPM en las etiquetas se listan pero el planificador las deja fuera (aviso) hasta que se les pone
@@ -138,7 +143,7 @@ guaranteed when you use this API with other Player API endpoints»_. → Los com
 
 ### Campos obsoletos que afectan al diseño
 
-| Objeto          | Campos obsoletos                                                   | Consecuencia para AlbumWall-DJ                                                                                                                                          |
+| Objeto          | Campos obsoletos                                                   | Consecuencia para AlbumWall-DJ                                                                                                                                    |
 | --------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Track           | `popularity`, `preview_url`, `available_markets`, `linked_from`    | Sin popularidad para desempatar; sin previews de Spotify                                                                                                          |
 | Artist          | **`genres`**, `popularity`, `followers`                            | **No hay estilo por artista en Spotify.** El estilo de una pista se deduce de la búsqueda que la encontró (`genre:"…"`) y de los géneros de artista de GetSongBPM |

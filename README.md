@@ -199,7 +199,10 @@ trim: 45s
 ```
 
 En tu carpeta de música, AlbumWall-DJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
-rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Las pistas sin
+rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Los lee igual
+en MP3 y en WAV (etiqueta ID3 dentro del WAV): BPM con decimales (`123.97`) y tonalidad en cualquier notación (Camelot
+`8A`, Open Key `1m`, `Am`, `A minor`), también cuando están solo en campos propios (`TXXX:BPM`, `TXXX:INITIALKEY`,
+`TXXX:KEY`). Las pistas sin
 BPM no se planifican hasta que lo calcules (`batidj analyze` o «Calcular» en la web) o se lo pongas a mano.
 
 La música de Audius es de sus artistas: AlbumWall-DJ muestra el nombre y, con `--json`, el enlace a cada pista.
