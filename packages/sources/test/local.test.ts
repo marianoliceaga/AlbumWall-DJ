@@ -12,22 +12,63 @@ import {
 
 const request = { styles: [], allowHalfDouble: true };
 
-/** A tiny but valid MP3: an ID3v2.3 tag followed by silent MPEG-1 Layer III frames. */
-function mp3WithTags(tags: Record<string, string>, frames = 100): Buffer {
-  const textFrames = Object.entries(tags).map(([id, text]) => {
-    const data = Buffer.concat([Buffer.from([0]), Buffer.from(text, 'latin1')]);
+/** An ID3v2 tag with text frames; `TXXX:Name` keys become user-defined frames. */
+function id3Tag(tags: Record<string, string>, version: 3 | 4 = 3): Buffer {
+  const size4 = (n: number) => [(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f];
+  const frames = Object.entries(tags).map(([key, text]) => {
+    const [id, description] = key.split(':') as [string, string | undefined];
+    const data = Buffer.concat([
+      Buffer.from([version === 4 ? 3 : 0]),
+      ...(description !== undefined ? [Buffer.from(description, 'latin1'), Buffer.from([0])] : []),
+      Buffer.from(text, version === 4 ? 'utf8' : 'latin1'),
+    ]);
     const header = Buffer.alloc(10);
     header.write(id, 0, 'latin1');
-    header.writeUInt32BE(data.length, 4);
+    if (version === 4) header.set(size4(data.length), 4);
+    else header.writeUInt32BE(data.length, 4);
     return Buffer.concat([header, data]);
   });
-  const body = Buffer.concat(textFrames);
-  const size = body.length;
-  const syncsafe = [(size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f];
-  const id3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, ...syncsafe]), body]);
+  const body = Buffer.concat(frames);
+  return Buffer.concat([
+    Buffer.from('ID3'),
+    Buffer.from([version, 0, 0, ...size4(body.length)]),
+    body,
+  ]);
+}
+
+/** A tiny but valid MP3: an ID3v2 tag followed by silent MPEG-1 Layer III frames. */
+function mp3WithTags(tags: Record<string, string>, frames = 100, version: 3 | 4 = 3): Buffer {
   const frame = Buffer.alloc(417);
   frame.set([0xff, 0xfb, 0x90, 0x00]); // MPEG-1 Layer III, 128 kbit/s, 44.1 kHz
-  return Buffer.concat([id3, ...Array.from({ length: frames }, () => frame)]);
+  return Buffer.concat([id3Tag(tags, version), ...Array.from({ length: frames }, () => frame)]);
+}
+
+/** A short silent WAV with an ID3 chunk, as DJ software writes tags into WAV files. */
+function wavWithTags(tags: Record<string, string>, version: 3 | 4 = 3, chunkId = 'id3 '): Buffer {
+  const chunk = (id: string, data: Buffer) => {
+    const header = Buffer.alloc(8);
+    header.write(id, 0, 'latin1');
+    header.writeUInt32LE(data.length, 4);
+    return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+  };
+  const rate = 22050;
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1, 0); // PCM
+  fmt.writeUInt16LE(1, 2); // mono
+  fmt.writeUInt32LE(rate, 4);
+  fmt.writeUInt32LE(rate * 2, 8);
+  fmt.writeUInt16LE(2, 12);
+  fmt.writeUInt16LE(16, 14);
+  const body = Buffer.concat([
+    Buffer.from('WAVE'),
+    chunk('fmt ', fmt),
+    chunk('data', Buffer.alloc(rate * 2 * 2)),
+    chunk(chunkId, id3Tag(tags, version)),
+  ]);
+  const riff = Buffer.alloc(8);
+  riff.write('RIFF', 0, 'latin1');
+  riff.writeUInt32LE(body.length, 4);
+  return Buffer.concat([riff, body]);
 }
 
 async function library(files: Record<string, Buffer | string>): Promise<string> {
@@ -69,6 +110,38 @@ describe('readTags', () => {
       key: 'Am',
     });
     expect(meta.durationSec).toBeCloseTo(2.61, 1);
+  });
+});
+
+describe('readTags: BPM and key in MP3 and WAV alike', () => {
+  const cases: [string, Record<string, string>, 3 | 4, number, string][] = [
+    ['ID3v2.3, Camelot', { TBPM: '124', TKEY: '8A' }, 3, 124, '8A'],
+    ['ID3v2.4, decimal tempo', { TBPM: '123.97', TKEY: 'Am' }, 4, 123.97, 'Am'],
+    ['decimal comma, Open Key', { TBPM: '127,5', TKEY: '1m' }, 4, 127.5, '1m'],
+    ['custom fields only', { 'TXXX:BPM': '125', 'TXXX:INITIALKEY': '5A' }, 3, 125, '5A'],
+    ['custom fields, other spelling', { 'TXXX:bpm': '126.5', 'TXXX:KEY': 'F#m' }, 4, 126.5, 'F#m'],
+  ];
+
+  it.each(cases)('%s', async (_name, tags, version, bpm, key) => {
+    const root = await library({
+      'a.mp3': mp3WithTags(tags, 20, version),
+      'b.wav': wavWithTags(tags, version),
+      'c.wav': wavWithTags(tags, version, 'ID3 '),
+    });
+    for (const file of ['a.mp3', 'b.wav', 'c.wav'])
+      expect(await readTags(join(root, file))).toMatchObject({ bpm, key });
+  });
+
+  it('feeds tagged WAV files into the library like MP3s, with their tempo and Camelot key', async () => {
+    const root = await library({
+      'House/Kerri - Rain.wav': wavWithTags({ TBPM: '122.4', TKEY: 'Am', TCON: 'Deep House' }),
+      'House/Kerri - Sun.mp3': mp3WithTags({ 'TXXX:BPM': '124', 'TXXX:INITIALKEY': '9A' }),
+    });
+    const provider = new LocalLibraryProvider(root);
+    const result = await provider.fetchCandidates(request);
+    const byTitle = Object.fromEntries(result.tracks.map((t) => [t.title, t.bpm]));
+    expect(byTitle.Rain).toMatchObject({ bpm: 122.4, key: '8A', source: 'tags' });
+    expect(byTitle.Sun).toMatchObject({ bpm: 124, key: '9A', source: 'tags' });
   });
 });
 
