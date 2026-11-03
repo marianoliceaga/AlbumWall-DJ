@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
-/** Folder name created next to the portable .exe for everything BatiDJ stores. */
-export const PORTABLE_DATA_FOLDER = 'BatiDJ-datos';
+/** Folder name created next to the portable .exe for everything AlbumWall-DJ stores. */
+export const PORTABLE_DATA_FOLDER = 'AlbumWall-DJ-datos';
 
 export interface DataLocation {
   /** Settings, BPM corrections and caches. */

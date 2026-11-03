@@ -1,9 +1,9 @@
 {
   "name": "@batidj/desktop",
-  "productName": "BatiDJ",
+  "productName": "AlbumWall-DJ",
   "version": "1.0.0",
-  "description": "BatiDJ: sesiones automáticas por estilos, BPM y tramos de tiempo.",
-  "author": "BatiDJ",
+  "description": "AlbumWall-DJ: sesiones automáticas por estilos, BPM y tramos de tiempo.",
+  "author": "AlbumWall-DJ",
   "private": true,
   "type": "module",
   "main": "dist/main.mjs",

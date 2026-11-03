@@ -213,14 +213,14 @@ describe('server', () => {
 
   it('serves the built web app', async () => {
     const dist = await mkdtemp(join(tmpdir(), 'batidj-dist-'));
-    await writeFile(join(dist, 'index.html'), '<h1>BatiDJ</h1>');
+    await writeFile(join(dist, 'index.html'), '<h1>AlbumWall-DJ</h1>');
     const res = await buildServer({
       overridesPath: noOverrides,
       sources: fakeSources(),
       webDist: dist,
     }).inject({ url: '/' });
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain('BatiDJ');
+    expect(res.body).toContain('AlbumWall-DJ');
   });
 });
 

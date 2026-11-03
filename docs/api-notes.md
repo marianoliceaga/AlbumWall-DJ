@@ -2,7 +2,7 @@
 
 Fase 0 verificada el 2026-09-24; Audius y archivos locales añadidos en la fase 2 (2026-09-27); análisis del audio
 en la fase 5 (2026-09-30). Este documento
-recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para el diseño. Cuando algo contradice
+recoge qué ofrecen hoy las APIs que usa AlbumWall-DJ y qué implica cada punto para el diseño. Cuando algo contradice
 `PROMPT.md`, se indica y manda lo que dice aquí.
 
 > **Cambio de rumbo (fase 2).** Spotify exige una cuenta **Premium** tanto para crear la app (Client ID) como para
@@ -12,7 +12,7 @@ recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para e
 ## Audius (verificado con peticiones reales desde este entorno)
 
 - API REST pública en `https://api.audius.co/v1`. **Leer no necesita clave**; con una clave gratuita
-  (`api.audius.co/plans`) suben los límites. BatiDJ envía `app_name=batidj` y un `User-Agent` propio (un cliente
+  (`api.audius.co/plans`) suben los límites. AlbumWall-DJ envía `app_name=batidj` y un `User-Agent` propio (un cliente
   sin él recibió 403).
 - `GET /tracks/search`: `query`, `genre` (lista cerrada de géneros de Audius), `mood`, `key`, **`bpm_min`,
   `bpm_max`**, `sort_method` (`relevant`, `popular`, `recent`), `limit` (admite 100 o más), `offset`. Con
@@ -28,7 +28,7 @@ recoge qué ofrecen hoy las APIs que usa BatiDJ y qué implica cada punto para e
   `no_redirect=true` devuelve la URL en JSON.
 - **Licencia:** la Audius Open Music License (2 de julio de 2025) concede a los reproductores («Music Players») el
   derecho a «reproduce, publicly perform, distribute, … stream, and otherwise use in whole or part» las pistas. La
-  atribución es obligatoria en usos comerciales; BatiDJ atribuye siempre (artista y enlace a la pista).
+  atribución es obligatoria en usos comerciales; AlbumWall-DJ atribuye siempre (artista y enlace a la pista).
   **Pendiente:** leer los API Terms (`audius.co/legal/api-terms` devolvía error 500).
 - Los artistas pueden desactivar el acceso por API a sus pistas: esas no aparecen o no son reproducibles.
 - **Catálogo:** artistas independientes, fuerte en electrónica y hip hop; no tiene los catálogos de las grandes
@@ -85,7 +85,7 @@ fixtures y revisar los puntos marcados como _sin verificar_.
 
 - Desde febrero de 2026 (apps nuevas; las existentes migraron el 9 de marzo): el propietario de la app necesita
   **Premium** (si caduca, la app deja de funcionar); **1 Client ID por desarrollador y 5 usuarios por app**.
-- El modo extendido exige ser una organización con 250 000 usuarios activos mensuales: **BatiDJ está pensado para
+- El modo extendido exige ser una organización con 250 000 usuarios activos mensuales: **AlbumWall-DJ está pensado para
   modo desarrollo** (uso personal, hasta 5 personas).
 
 ### Autenticación
@@ -95,7 +95,7 @@ fixtures y revisar los puntos marcados como _sin verificar_.
   `localhost` **no** se acepta. → La web se sirve en `http://127.0.0.1:5173` y la redirect URI es
   `http://127.0.0.1:5173/callback`.
 - Endpoints de OAuth: `https://accounts.spotify.com/authorize` y `https://accounts.spotify.com/api/token`.
-- Scopes que necesitará BatiDJ:
+- Scopes que necesitará AlbumWall-DJ:
 
 | Scope                                                    | Para qué                                      |
 | -------------------------------------------------------- | --------------------------------------------- |
@@ -106,7 +106,7 @@ fixtures y revisar los puntos marcados como _sin verificar_.
 | `playlist-read-private`, `playlist-read-collaborative`   | Playlists propias como candidatas             |
 | `playlist-modify-private`, `playlist-modify-public`      | Exportar el plan como playlist                |
 
-### Endpoints que usará BatiDJ (todos presentes y no obsoletos en el OpenAPI)
+### Endpoints que usará AlbumWall-DJ (todos presentes y no obsoletos en el OpenAPI)
 
 | Endpoint                                         | Uso                                               | Límites y notas                                                                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -138,7 +138,7 @@ guaranteed when you use this API with other Player API endpoints»_. → Los com
 
 ### Campos obsoletos que afectan al diseño
 
-| Objeto          | Campos obsoletos                                                   | Consecuencia para BatiDJ                                                                                                                                          |
+| Objeto          | Campos obsoletos                                                   | Consecuencia para AlbumWall-DJ                                                                                                                                          |
 | --------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Track           | `popularity`, `preview_url`, `available_markets`, `linked_from`    | Sin popularidad para desempatar; sin previews de Spotify                                                                                                          |
 | Artist          | **`genres`**, `popularity`, `followers`                            | **No hay estilo por artista en Spotify.** El estilo de una pista se deduce de la búsqueda que la encontró (`genre:"…"`) y de los géneros de artista de GetSongBPM |
@@ -227,4 +227,4 @@ limitar la concurrencia.
 
 Para la fase 2 con datos reales **desde este entorno cloud** hay que permitir en la política de red:
 `api.spotify.com`, `accounts.spotify.com`, `sdk.scdn.co`, `api.getsong.co` (y/o `api.getsongbpm.com`) y
-`api.deezer.com`. En local (tu ordenador) no hace falta nada: BatiDJ se ejecuta en `127.0.0.1`.
+`api.deezer.com`. En local (tu ordenador) no hace falta nada: AlbumWall-DJ se ejecuta en `127.0.0.1`.

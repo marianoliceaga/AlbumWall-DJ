@@ -1,11 +1,11 @@
-# Arquitectura de BatiDJ
+# Arquitectura de AlbumWall-DJ
 
 Documento de diseño de la fase 0. Complementa a `PROMPT.md` (qué se construye) y a `docs/api-notes.md` (qué
 permiten hoy las APIs). Las decisiones numeradas (D1, D2…) están al final.
 
 ## Visión general
 
-BatiDJ convierte una especificación de sesión (estilos, rango de BPM y/o segmentos) en un **plan** (lista ordenada
+AlbumWall-DJ convierte una especificación de sesión (estilos, rango de BPM y/o segmentos) en un **plan** (lista ordenada
 de pistas con horas de inicio y recortes) y lo reproduce en Spotify **sin solapar nunca dos pistas**.
 
 ```mermaid
@@ -24,7 +24,7 @@ flowchart LR
   Pool --> PL
   PL --> M[MixPlan]
   M --> O[PlaybackOrchestrator]
-  O -->|Modo Control BatiDJ| SDK[Web Playback SDK]
+  O -->|Modo Control AlbumWall-DJ| SDK[Web Playback SDK]
   O -->|Modo Cola Spotify| CON[Dispositivo Spotify Connect]
   M --> X[Exportar playlist / JSON]
   U[Acciones del usuario: fijar, vetar, saltar, editar tramo] --> R[replan]
@@ -228,7 +228,7 @@ la tolerancia máxima de las relajaciones, 8 %) y junta los resultados sin dupli
 
 | Fuente           | ¿Puede solapar (fundidos)? | Motivo                                         |
 | ---------------- | -------------------------- | ---------------------------------------------- |
-| Audius           | Sí                         | El MP3 pasa por BatiDJ; la licencia lo permite |
+| Audius           | Sí                         | El MP3 pasa por AlbumWall-DJ; la licencia lo permite |
 | Archivos locales | Sí                         | Audio del propio usuario                       |
 | Sintético        | Sí                         | Pruebas                                        |
 | Spotify          | **No**                     | La Developer Policy prohíbe solapar y mezclar  |
@@ -415,7 +415,7 @@ siguiente, y el fundido siempre cabe (se acorta si hace falta):
 Detalles:
 
 - Todos los puntos del guion son posiciones de la saliente, contados en golpes hacia atrás desde su último golpe
-  audible; así un arranque lento o una pausa no los descolocan. Las frases se cuentan desde ese golpe: BatiDJ conoce
+  audible; así un arranque lento o una pausa no los descolocan. Las frases se cuentan desde ese golpe: AlbumWall-DJ conoce
   los golpes, no dónde empieza cada compás.
 - La entrante arranca siempre un poco antes y en silencio (1,5 s, o lo que permita el principio del archivo; 4
   compases en las mezclas cuadradas) y se corrige saltando mientras no suena, para estar en su sitio exacto cuando se
@@ -537,7 +537,7 @@ Una envoltura de Electron alrededor de lo que ya existe: no hay código de inter
   desde él. Usa el puerto 47821 si está libre (así el origen, y con él lo que la página guarda en el navegador, no
   cambia entre arranques) y, si no, cualquiera libre. El servidor conserva su defensa por `Host` de loopback.
 - **Datos portátiles** (`src/paths.ts`): el `.exe` portátil de electron-builder define `PORTABLE_EXECUTABLE_DIR`.
-  Con él, todo va a `BatiDJ-datos` junto al `.exe`: `settings.json` (carpeta de música), `overrides.json`, `cache/`
+  Con él, todo va a `AlbumWall-DJ-datos` junto al `.exe`: `settings.json` (carpeta de música), `overrides.json`, `cache/`
   (Audius, etiquetas, análisis) y `navegador/` (perfil de Chromium, vía `app.setPath('userData')`). Sin él, la
   carpeta de usuario de Electron.
 - **Carpeta de música** (`src/settings.ts`): la guardada si sigue existiendo; en el primer arranque, la carpeta
@@ -550,11 +550,11 @@ Una envoltura de Electron alrededor de lo que ya existe: no hay código de inter
   formatos que no están instalados se dejan fuera. electron-builder empaqueta ese archivo en `app.asar`, copia
   `apps/web/dist` a `resources/web` y genera para x64 el `.exe` portátil (NSIS, unos 100 MB) y un instalador NSIS
   de un clic por usuario (sin administrador; `%LOCALAPPDATA%\Programs\batidj`, accesos directos, desinstalador que
-  conserva los datos de `%APPDATA%\BatiDJ`). El instalador solo se genera en Windows o con Wine, porque NSIS
+  conserva los datos de `%APPDATA%\AlbumWall-DJ`). El instalador solo se genera en Windows o con Wine, porque NSIS
   necesita ejecutar el instalador para crear el desinstalador.
 - **Comprobado** en Linux con Electron real bajo Xvfb, tanto sin empaquetar como empaquetado (misma configuración,
   destino Linux): generar sesión, calcular BPM, reproducir con golpes cuadrados, cambiar de carpeta desde el menú,
-  datos dentro de `BatiDJ-datos`. El `.exe` de Windows se compiló e inspeccionó (contenido de `app.asar` y
+  datos dentro de `AlbumWall-DJ-datos`. El `.exe` de Windows se compiló e inspeccionó (contenido de `app.asar` y
   `resources/`), pero no se pudo ejecutar en este entorno (no hay Windows ni Wine). El workflow `desktop.yml` lo
   comprueba en Windows real: arranca el portátil, instala en silencio el instalador, arranca la aplicación instalada
   y la desinstala.

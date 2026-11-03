@@ -88,7 +88,7 @@ export function formatPlanTable(plan: MixPlan, spec: SessionSpec, meta: TableMet
   const length = plan.infinite
     ? `sesión continua (próximos ${formatClock(plan.durationSec)})`
     : `plan de ${formatClock(plan.durationSec)}`;
-  out.push(`BatiDJ · ${length} · semilla ${plan.seed} · catálogo ${meta.catalogLabel}`, '');
+  out.push(`AlbumWall-DJ · ${length} · semilla ${plan.seed} · catálogo ${meta.catalogLabel}`, '');
 
   if (plan.entries.length > 0) {
     out.push(

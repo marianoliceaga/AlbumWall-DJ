@@ -87,12 +87,12 @@ function buildMenu(): Menu {
       label: 'Ayuda',
       submenu: [
         {
-          label: 'Acerca de BatiDJ',
+          label: 'Acerca de AlbumWall-DJ',
           click: () =>
             void dialog.showMessageBox({
               type: 'info',
-              title: 'Acerca de BatiDJ',
-              message: `BatiDJ ${app.getVersion()}`,
+              title: 'Acerca de AlbumWall-DJ',
+              message: `AlbumWall-DJ ${app.getVersion()}`,
               detail: [
                 'Sesiones automáticas por estilos, BPM y tramos de tiempo.',
                 `Carpeta de música: ${resolveMusicDir(settings, app.getPath('music')) ?? 'ninguna (solo Audius)'}`,
@@ -115,7 +115,7 @@ async function createWindow(): Promise<void> {
     width: 1280,
     height: 900,
     minWidth: 380,
-    title: 'BatiDJ',
+    title: 'AlbumWall-DJ',
     backgroundColor: '#f7f7f5',
     show: false,
     webPreferences: {
@@ -126,7 +126,7 @@ async function createWindow(): Promise<void> {
       backgroundThrottling: false,
     },
   });
-  // Links to Audius and the like open in the user's browser; the window only shows BatiDJ.
+  // Links to Audius and the like open in the user's browser; the window only shows AlbumWall-DJ.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -161,7 +161,7 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(start)
     .catch((error: unknown) => {
-      fail('BatiDJ no pudo arrancar', error);
+      fail('AlbumWall-DJ no pudo arrancar', error);
       app.quit();
     });
 }

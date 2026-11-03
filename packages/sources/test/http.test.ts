@@ -72,6 +72,6 @@ describe('HttpClient', () => {
       return response(200);
     });
     await http.getJson('https://x');
-    expect(seen?.['user-agent']).toMatch(/^BatiDJ\//);
+    expect(seen?.['user-agent']).toMatch(/^AlbumWall-DJ\//);
   });
 });

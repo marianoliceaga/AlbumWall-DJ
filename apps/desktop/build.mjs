@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 
 /**
  * audio-decode loads one optional package per format on demand. Formats whose package is not
- * installed (APE, for one) stay out of the bundle; BatiDJ never asks for them.
+ * installed (APE, for one) stay out of the bundle; AlbumWall-DJ never asks for them.
  */
 const optionalDecoders = {
   name: 'optional-decoders',

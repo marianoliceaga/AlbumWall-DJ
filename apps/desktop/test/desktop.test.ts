@@ -14,15 +14,15 @@ async function tempDir(): Promise<string> {
 describe('data location', () => {
   it('keeps the data next to the portable .exe', () => {
     const exeDir = join('E:', 'Apps');
-    expect(dataLocation({ PORTABLE_EXECUTABLE_DIR: exeDir }, '/home/u/.config/BatiDJ')).toEqual({
+    expect(dataLocation({ PORTABLE_EXECUTABLE_DIR: exeDir }, '/home/u/.config/AlbumWall-DJ')).toEqual({
       dir: join(exeDir, PORTABLE_DATA_FOLDER),
       portable: true,
     });
   });
 
   it("uses Electron's user folder otherwise", () => {
-    expect(dataLocation({}, '/home/u/.config/BatiDJ')).toEqual({
-      dir: '/home/u/.config/BatiDJ',
+    expect(dataLocation({}, '/home/u/.config/AlbumWall-DJ')).toEqual({
+      dir: '/home/u/.config/AlbumWall-DJ',
       portable: false,
     });
   });
@@ -66,7 +66,7 @@ describe('startServer', () => {
   async function setup() {
     const dataDir = await tempDir();
     const webDist = await tempDir();
-    await writeFile(join(webDist, 'index.html'), '<!doctype html><title>BatiDJ</title>');
+    await writeFile(join(webDist, 'index.html'), '<!doctype html><title>AlbumWall-DJ</title>');
     const musicDir = await tempDir();
     await mkdir(join(musicDir, 'Techno'));
     return { dataDir, webDist, musicDir };
@@ -88,7 +88,7 @@ describe('startServer', () => {
     try {
       expect(server.port).toBe(blocker.port);
       expect(server.url).toBe(`http://127.0.0.1:${blocker.port}/`);
-      expect(await (await fetch(server.url)).text()).toContain('<title>BatiDJ</title>');
+      expect(await (await fetch(server.url)).text()).toContain('<title>AlbumWall-DJ</title>');
       const config = (await (await fetch(`${server.url}api/config`)).json()) as {
         musicDir: string;
       };

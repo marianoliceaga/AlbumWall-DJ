@@ -1,5 +1,5 @@
 /**
- * The styles BatiDJ suggests, by family, with their typical tempo. Each row is one line of the
+ * The styles AlbumWall-DJ suggests, by family, with their typical tempo. Each row is one line of the
  * reference table: a style written with several names ("Afro House / Afro Tech") is split into
  * separate styles that share the row's data and count as neighbours of each other. `links` are the
  * styles its note says it mixes into ("Puente a…", "Engancha con…", "Combina con…").

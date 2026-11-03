@@ -137,7 +137,7 @@ export function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>BatiDJ</h1>
+        <h1>AlbumWall-DJ</h1>
         <p className="muted">Sesiones automáticas por estilos, BPM y tramos de tiempo.</p>
       </header>
 
@@ -146,7 +146,7 @@ export function App() {
           tone="warning"
           title="Sin servidor"
           items={[
-            'No hay conexión con el servidor de BatiDJ: solo está disponible el catálogo sintético. Arráncalo con «pnpm start» o «pnpm dev».',
+            'No hay conexión con el servidor de AlbumWall-DJ: solo está disponible el catálogo sintético. Arráncalo con «pnpm start» o «pnpm dev».',
           ]}
         />
       )}
@@ -180,7 +180,7 @@ export function App() {
             <div className="card empty">
               <h2>Tu sesión aparecerá aquí</h2>
               <p className="muted">
-                Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión». BatiDJ
+                Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión». AlbumWall-DJ
                 buscará pistas, las ordenará para que el BPM siga la curva y las mezclará como un
                 DJ.
               </p>

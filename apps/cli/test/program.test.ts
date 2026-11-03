@@ -165,7 +165,7 @@ describe('batidj CLI', () => {
       '42',
     ]);
     expect(exitCode).toBe(0);
-    expect(stdout).toContain('BatiDJ · plan de 50:00 · semilla 42 · catálogo sintético');
+    expect(stdout).toContain('AlbumWall-DJ · plan de 50:00 · semilla 42 · catálogo sintético');
     expect(stdout).toMatch(
       /#\s+Inicio\s+Pista\s+BPM \(fuente, confianza\)\s+Efectivo\s+Objetivo\s+Δ %\s+Tramo\s+Recorte/,
     );

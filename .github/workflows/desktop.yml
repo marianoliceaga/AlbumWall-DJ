@@ -1,6 +1,6 @@
 name: Desktop (Windows)
 
-# Builds BatiDJ for Windows (portable .exe and per-user installer), checks that both really run, and
+# Builds AlbumWall-DJ for Windows (portable .exe and per-user installer), checks that both really run, and
 # keeps them as downloadable artifacts of the run.
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: |
-          function Test-BatiDJ([string]$Exe, [string]$DataDir) {
+          function Test-AlbumWall-DJ([string]$Exe, [string]$DataDir) {
             Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe)
             try {
               $config = $null
@@ -66,11 +66,11 @@ jobs:
               if (-not $config) { throw "$Exe did not answer on 127.0.0.1:47821 within 90 s." }
               $config | ConvertTo-Json
               $page = Invoke-WebRequest 'http://127.0.0.1:47821/' -UseBasicParsing
-              if ($page.Content -notmatch '<title>BatiDJ') { throw 'The web app was not served.' }
+              if ($page.Content -notmatch '<title>AlbumWall-DJ') { throw 'The web app was not served.' }
               if (-not (Test-Path (Join-Path $DataDir 'navegador'))) { throw "No data folder at $DataDir." }
               Get-ChildItem $DataDir | Format-Table Name
             } finally {
-              Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
+              Get-Process AlbumWall-DJ -ErrorAction SilentlyContinue | Stop-Process -Force
               Start-Sleep -Seconds 2
             }
           }
@@ -80,33 +80,33 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'batidj-portable'
           New-Item -ItemType Directory -Force $dir | Out-Null
           $copy = Copy-Item $portable.FullName $dir -PassThru
-          Test-BatiDJ $copy.FullName (Join-Path $dir 'BatiDJ-datos')
+          Test-AlbumWall-DJ $copy.FullName (Join-Path $dir 'AlbumWall-DJ-datos')
 
           # Installer: silent per-user install, run the installed app, then uninstall.
           $installer = Get-ChildItem apps/desktop/release/*-instalador-x64.exe | Select-Object -First 1
           Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
-          Get-Process BatiDJ -ErrorAction SilentlyContinue | Stop-Process -Force
-          $installed = Get-Item (Join-Path $env:LOCALAPPDATA 'Programs\batidj\BatiDJ.exe') -ErrorAction SilentlyContinue |
+          Get-Process AlbumWall-DJ -ErrorAction SilentlyContinue | Stop-Process -Force
+          $installed = Get-Item (Join-Path $env:LOCALAPPDATA 'Programs\batidj\AlbumWall-DJ.exe') -ErrorAction SilentlyContinue |
             Select-Object -First 1
-          if (-not $installed) { throw 'BatiDJ.exe was not installed at %LOCALAPPDATA%\Programs\batidj.' }
+          if (-not $installed) { throw 'AlbumWall-DJ.exe was not installed at %LOCALAPPDATA%\Programs\batidj.' }
           "Installed at $($installed.FullName)"
-          Test-BatiDJ $installed.FullName (Join-Path $env:APPDATA 'BatiDJ')
+          Test-AlbumWall-DJ $installed.FullName (Join-Path $env:APPDATA 'AlbumWall-DJ')
           $uninstaller = Get-ChildItem $installed.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
           Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait
           Start-Sleep -Seconds 5
-          if (Test-Path $installed.FullName) { throw 'The uninstaller left BatiDJ.exe behind.' }
+          if (Test-Path $installed.FullName) { throw 'The uninstaller left AlbumWall-DJ.exe behind.' }
           'Uninstalled.'
 
       - uses: actions/upload-artifact@v7
         with:
-          name: BatiDJ-portable-x64
+          name: AlbumWall-DJ-portable-x64
           path: apps/desktop/release/*-portable-x64.exe
           if-no-files-found: error
           retention-days: 30
 
       - uses: actions/upload-artifact@v7
         with:
-          name: BatiDJ-instalador-x64
+          name: AlbumWall-DJ-instalador-x64
           path: apps/desktop/release/*-instalador-x64.exe
           if-no-files-found: error
           retention-days: 30

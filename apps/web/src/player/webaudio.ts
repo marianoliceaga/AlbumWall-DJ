@@ -226,7 +226,7 @@ function masterInput(context: AudioContext): AudioNode {
       bus.processor = processor;
     })
     .catch((error: unknown) => {
-      console.warn('BatiDJ: sin compresor ni limitador en la salida', error);
+      console.warn('AlbumWall-DJ: sin compresor ni limitador en la salida', error);
     });
   return input;
 }

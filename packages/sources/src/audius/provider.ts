@@ -18,7 +18,7 @@ import { audiusQueryFor, type AudiusQuery } from './genres';
 export const AUDIUS_API_BASE = 'https://api.audius.co/v1';
 export const AUDIUS_APP_NAME = 'batidj';
 
-/** The fields of an Audius track object that BatiDJ reads. */
+/** The fields of an Audius track object that AlbumWall-DJ reads. */
 export interface AudiusTrack {
   id: string;
   title: string;

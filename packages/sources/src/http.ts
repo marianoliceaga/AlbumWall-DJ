@@ -54,7 +54,7 @@ export class HttpClient {
     this.maxRetries = options.maxRetries ?? 3;
     this.timeoutMs = options.timeoutMs ?? 15_000;
     this.headers = {
-      'user-agent': options.userAgent ?? 'BatiDJ/0.1 (+https://github.com/marianoliceaga/batidj)',
+      'user-agent': options.userAgent ?? 'AlbumWall-DJ/0.1 (+https://github.com/marianoliceaga/batidj)',
     };
   }
 

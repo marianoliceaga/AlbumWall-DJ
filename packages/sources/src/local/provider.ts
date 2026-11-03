@@ -29,7 +29,7 @@ export const AUDIO_EXTENSIONS = [
   '.aiff',
 ];
 
-/** Tags BatiDJ reads from an audio file. */
+/** Tags AlbumWall-DJ reads from an audio file. */
 export interface LocalTrackMetadata {
   title?: string;
   artist?: string;

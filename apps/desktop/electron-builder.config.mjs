@@ -9,15 +9,15 @@ const canBuildInstaller =
 
 /**
  * Windows x64 builds:
- * - portable: one .exe that unpacks itself to a temporary folder on each run and keeps BatiDJ's
- *   data in «BatiDJ-datos» next to it;
+ * - portable: one .exe that unpacks itself to a temporary folder on each run and keeps AlbumWall-DJ's
+ *   data in «AlbumWall-DJ-datos» next to it;
  * - installer: a one-click, per-user installer (no administrator rights) with shortcuts and an
  *   uninstaller; the installed app keeps its data in the user's AppData folder.
  * @type {import('electron-builder').Configuration}
  */
 export default {
   appId: 'io.batidj.app',
-  productName: 'BatiDJ',
+  productName: 'AlbumWall-DJ',
   // The workspace name (@batidj/desktop) would become the install folder «@batidjdesktop».
   extraMetadata: { name: 'batidj' },
   directories: { output: 'release', buildResources: 'build' },
@@ -39,16 +39,16 @@ export default {
     signAndEditExecutable: process.platform === 'win32',
   },
   portable: {
-    artifactName: 'BatiDJ-${version}-portable-x64.${ext}',
+    artifactName: 'AlbumWall-DJ-${version}-portable-x64.${ext}',
     requestExecutionLevel: 'user',
   },
   nsis: {
-    artifactName: 'BatiDJ-${version}-instalador-x64.${ext}',
+    artifactName: 'AlbumWall-DJ-${version}-instalador-x64.${ext}',
     oneClick: true,
     perMachine: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'BatiDJ',
+    shortcutName: 'AlbumWall-DJ',
     runAfterFinish: true,
     // Corrections and analyses are worth keeping across reinstalls: uninstalling leaves them.
     deleteAppDataOnUninstall: false,

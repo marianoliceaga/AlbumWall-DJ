@@ -1,18 +1,18 @@
-# BatiDJ
+# AlbumWall-DJ
 
-[![CI](https://github.com/marianoliceaga/BatiDJ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marianoliceaga/BatiDJ/actions/workflows/ci.yml)
+[![CI](https://github.com/marianoliceaga/AlbumWall-DJ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marianoliceaga/AlbumWall-DJ/actions/workflows/ci.yml)
 
 Reproductor que genera y reproduce automáticamente sesiones musicales a partir de estilos, un rango de BPM y/o un
 plan por tramos (`10m@120, 15m@125, 5m@130`). Las pistas salen de **Audius** (gratis, con BPM y tonalidad) y de tu
 **carpeta de música**.
 
 > **Sobre Spotify.** Spotify exige una cuenta Premium para desarrollar y para reproducir por API, y prohíbe solapar
-> pistas. Por eso BatiDJ usa Audius y archivos locales, donde sí puede hacer fundidos reales. Spotify queda como
+> pistas. Por eso AlbumWall-DJ usa Audius y archivos locales, donde sí puede hacer fundidos reales. Spotify queda como
 > fuente opcional.
 
 ## Estado
 
-**Fase 5 completada:** BatiDJ escucha el audio para calcular el BPM y la tonalidad de las pistas que no los traen
+**Fase 5 completada:** AlbumWall-DJ escucha el audio para calcular el BPM y la tonalidad de las pistas que no los traen
 en las etiquetas, y cuadra los golpes en cada fundido: la pista que entra ajusta su tempo y su fase a la que sale y
 después vuelve poco a poco a su tempo propio.
 
@@ -53,16 +53,16 @@ Mientras suena, sin cortar la pista actual:
 - Pulsa el **BPM** de una pista para corregirlo (y su tonalidad); las pistas sin BPM aparecen en su propio panel.
   Las correcciones se guardan en `~/.config/batidj/overrides.json` y valen también para la CLI.
 - Con duración `inf`, la sesión se amplía sola una hora más cuando quedan 15 minutos.
-- Si una pista no se puede reproducir (borrada de Audius, servidor caído, archivo dañado…), BatiDJ pone en su
+- Si una pista no se puede reproducir (borrada de Audius, servidor caído, archivo dañado…), AlbumWall-DJ pone en su
   lugar otra parecida de las fuentes elegidas, de Audius o de tu carpeta, y lo avisa. Si la descarga falla antes de
   su turno, la cambia antes de que llegue, sin cortar la transición.
 
-Los fundidos se hacen donde las dos pistas suenan: BatiDJ analiza en segundo plano la pista que suena y la
+Los fundidos se hacen donde las dos pistas suenan: AlbumWall-DJ analiza en segundo plano la pista que suena y la
 siguiente, y salta el fundido de salida y el silencio final de una y el silencio inicial de la otra. Así cada
 transición mezcla dos pistas que se oyen, en vez de la cola de una con el arranque de la otra. Para mezclas más
 largas, sube el fundido en «Ajustes avanzados» (16 a 30 s quedan bien en música electrónica).
 
-**Transiciones:** BatiDJ elige para cada cambio de pista una de las cinco técnicas básicas de un DJ, según lo que
+**Transiciones:** AlbumWall-DJ elige para cada cambio de pista una de las cinco técnicas básicas de un DJ, según lo que
 sabe de las dos pistas, y la barra muestra cuál va a usar:
 
 - **Cambio de bajos**: entre house, techno, trance o disco con tempos que se pueden cuadrar. La siguiente entra sin
@@ -84,7 +84,7 @@ silencio y…
 Si quedan menos de 8 compases, la tensión se acorta a los que caben; con menos de uno (o durante una transición) los
 botones se desactivan. Saltar o pausar cancela el drop.
 
-**Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): BatiDJ analiza en segundo plano el
+**Cuadrar golpes** (casilla de la barra de reproducción, activada por defecto): AlbumWall-DJ analiza en segundo plano el
 principio y el final de las próximas pistas y, en las mezclas de una frase y los cambios de bajos, ajusta el tempo de la que entra (hasta ±8 %, sin
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos
 están demasiado lejos, usa otra transición. Descarga cada pista de Audius una vez más para analizarla.
@@ -102,13 +102,13 @@ servidor escucha el audio y la pista entra en el plan.
 Dos formatos para Windows de 64 bits, con la misma interfaz y el mismo servidor que `pnpm start` (sin Node ni nada
 más):
 
-- **Portátil** (`BatiDJ-1.0.0-portable-x64.exe`, ~100 MB): un solo `.exe` que no se instala; se puede llevar en un
-  USB. Todo lo que guarda va a la carpeta **`BatiDJ-datos`**, junto al `.exe`. Al arrancar se descomprime en una
+- **Portátil** (`AlbumWall-DJ-1.0.0-portable-x64.exe`, ~100 MB): un solo `.exe` que no se instala; se puede llevar en un
+  USB. Todo lo que guarda va a la carpeta **`AlbumWall-DJ-datos`**, junto al `.exe`. Al arrancar se descomprime en una
   carpeta temporal, así que tarda unos segundos más en abrirse.
-- **Instalador** (`BatiDJ-1.0.0-instalador-x64.exe`): un clic, sin permisos de administrador ni preguntas. Instala
+- **Instalador** (`AlbumWall-DJ-1.0.0-instalador-x64.exe`): un clic, sin permisos de administrador ni preguntas. Instala
   en tu carpeta de usuario (`%LOCALAPPDATA%\Programs\batidj`), crea accesos directos en el escritorio y en el menú Inicio, y
   se desinstala desde «Aplicaciones» de Windows. Arranca más rápido que el portátil. Guarda sus datos en
-  `%APPDATA%\BatiDJ`, que se conservan al desinstalar.
+  `%APPDATA%\AlbumWall-DJ`, que se conservan al desinstalar.
 
 En los dos:
 
@@ -130,7 +130,7 @@ Para probarla sin empaquetar: `pnpm --filter @batidj/desktop start`.
 GitHub Actions los compila en Windows (`.github/workflows/desktop.yml`) en cada pull request y push a `main` que toque
 el código, y se puede lanzar a mano desde la pestaña Actions («Run workflow»). Arranca el portátil, instala, arranca
 y desinstala el instalador para comprobar que funcionan, y los deja como descargas de la ejecución (artefactos
-`BatiDJ-portable-x64` y `BatiDJ-instalador-x64`, 30 días).
+`AlbumWall-DJ-portable-x64` y `AlbumWall-DJ-instalador-x64`, 30 días).
 
 ## Línea de comandos
 
@@ -198,11 +198,11 @@ plan:
 trim: 45s
 ```
 
-En tu carpeta de música, BatiDJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
+En tu carpeta de música, AlbumWall-DJ lee de las etiquetas el BPM, la tonalidad y el género (los programas de DJ como
 rekordbox, Traktor o Mixed In Key suelen rellenarlos) y usa los nombres de las carpetas como estilos. Las pistas sin
 BPM no se planifican hasta que lo calcules (`batidj analyze` o «Calcular» en la web) o se lo pongas a mano.
 
-La música de Audius es de sus artistas: BatiDJ muestra el nombre y, con `--json`, el enlace a cada pista.
+La música de Audius es de sus artistas: AlbumWall-DJ muestra el nombre y, con `--json`, el enlace a cada pista.
 
 ## Documentación
 

@@ -80,15 +80,15 @@ jobs:
         run: |
           set -euo pipefail
           cd release
-          portable="BatiDJ-$VERSION-portable-x64.exe"
-          installer="BatiDJ-$VERSION-instalador-x64.exe"
+          portable="AlbumWall-DJ-$VERSION-portable-x64.exe"
+          installer="AlbumWall-DJ-$VERSION-instalador-x64.exe"
           for f in "$portable" "$installer"; do
             [[ -f "$f" ]] || { echo "::error::Falta $f entre los archivos compilados."; exit 1; }
           done
           sha256sum "$portable" "$installer" > SHA256SUMS.txt
           {
             echo '## Descargas'
-            echo "* **$portable**: no se instala; ábrelo y listo. Guarda sus datos en la carpeta \`BatiDJ-datos\`, junto al \`.exe\`."
+            echo "* **$portable**: no se instala; ábrelo y listo. Guarda sus datos en la carpeta \`AlbumWall-DJ-datos\`, junto al \`.exe\`."
             echo "* **$installer**: instalación de un clic para tu usuario, sin permisos de administrador, con accesos directos en el escritorio y en el menú Inicio."
             echo
             echo 'Los `.exe` no están firmados: la primera vez Windows SmartScreen puede avisar («Más información» → «Ejecutar de todas formas»).'

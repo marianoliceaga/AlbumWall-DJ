@@ -1,7 +1,7 @@
 import { correctOctave } from './styles';
 import type { CamelotKey, CandidateTrack } from './types';
 
-/** What BatiDJ keeps from analyzing a track's audio (beat grids are recomputed by the player). */
+/** What AlbumWall-DJ keeps from analyzing a track's audio (beat grids are recomputed by the player). */
 export interface AudioAnalysisSummary {
   bpm?: number;
   key?: CamelotKey;

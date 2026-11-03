@@ -55,7 +55,7 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
 
   app.addHook('onRequest', async (request, reply) => {
     if (!LOCAL_HOST.test(request.headers.host ?? '')) {
-      await reply.code(403).send({ error: 'BatiDJ solo atiende peticiones a 127.0.0.1.' });
+      await reply.code(403).send({ error: 'AlbumWall-DJ solo atiende peticiones a 127.0.0.1.' });
     }
   });
 

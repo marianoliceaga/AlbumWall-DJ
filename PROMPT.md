@@ -1,4 +1,4 @@
-# Prompt para Claude Code: BatiDJ, reproductor con mezcla automática sobre Spotify
+# Prompt para Claude Code: AlbumWall-DJ, reproductor con mezcla automática sobre Spotify
 
 **Cómo usarlo:** abre Claude Code en la raíz de este repositorio y pega todo lo que hay debajo de la línea
 (o ejecuta `claude "$(sed '1,/^---$/d' PROMPT.md)"`). Está pensado para una sesión larga por fases;
@@ -9,7 +9,7 @@ Claude Code debe hacer un commit al cerrar cada fase.
 ## Rol y objetivo
 
 Eres un ingeniero senior full-stack con conocimiento de DJing (BPM, mezcla armónica, curvas de energía).
-Vas a construir **BatiDJ**, un reproductor que genera y reproduce automáticamente una sesión musical sobre
+Vas a construir **AlbumWall-DJ**, un reproductor que genera y reproduce automáticamente una sesión musical sobre
 Spotify a partir de una especificación del usuario. La especificación puede incluir:
 
 1. **Uno o varios estilos musicales** (p. ej. `techno`, `deep house, nu disco`, `reggaetón`).
@@ -17,7 +17,7 @@ Spotify a partir de una especificación del usuario. La especificación puede in
 3. **Un plan por segmentos**: varios tramos de X minutos a Y BPM (p. ej. `10m@120, 15m@125, 5m@130`).
    Los tiempos se aproximan porque las canciones tienen duraciones fijas.
 
-Se puede dar cualquier combinación de las tres (al menos una). BatiDJ elige las canciones, las ordena para que
+Se puede dar cualquier combinación de las tres (al menos una). AlbumWall-DJ elige las canciones, las ordena para que
 las transiciones sean suaves, ajusta la duración de cada tramo y las reproduce.
 
 UI, mensajes y README en **español**; código, identificadores y comentarios en **inglés**.
@@ -60,7 +60,7 @@ ni campos.**
   - Muestra siempre portada, título, artista y atribución/enlace a Spotify junto a lo que suena.
   - No uses datos de Spotify para entrenar modelos.
 
-  En BatiDJ, «mezcla automática» significa **selección + orden + control del tiempo y de las transiciones sin
+  En AlbumWall-DJ, «mezcla automática» significa **selección + orden + control del tiempo y de las transiciones sin
   solape**. El valor está en el planificador. Déjalo claro en el README.
 
 ## Especificación de entrada
@@ -168,7 +168,7 @@ Todo en un paquete sin E/S (`packages/core`), determinista con `seed`.
    - Una pista pertenece al tramo donde cae su punto medio.
    - Al acercarse a una frontera, favorece candidatos cuya duración deje el final de pista lo más cerca posible
      de ella.
-   - Si `--trim` > 0 (solo en modo «Control BatiDJ»), puede acortar pistas hasta ese máximo (por el final con
+   - Si `--trim` > 0 (solo en modo «Control AlbumWall-DJ»), puede acortar pistas hasta ese máximo (por el final con
      fade-out o empezando más tarde) para cuadrar la frontera.
    - Objetivo por defecto: cada frontera a **±90 s** sin recorte y **±10 s** con recorte.
 5. **Búsqueda:** beam search (ancho configurable, p. ej. 8) sobre secuencias, suficientemente rápida para
@@ -186,10 +186,10 @@ Todo en un paquete sin E/S (`packages/core`), determinista con `seed`.
 
 Dos modos, elegibles en la UI:
 
-- **Modo «Cola Spotify»:** BatiDJ manda la secuencia completa a un dispositivo Spotify Connect del usuario
+- **Modo «Cola Spotify»:** AlbumWall-DJ manda la secuencia completa a un dispositivo Spotify Connect del usuario
   (`PUT /me/player/play` con `uris`, o `POST /me/player/queue`). Las transiciones las hace el propio cliente de
   Spotify; si el usuario tiene activado el crossfade en su app, se aplica ese ajuste nativo. Sin recortes.
-- **Modo «Control BatiDJ»:** reproductor Web Playback SDK en el navegador. BatiDJ controla el punto de entrada
+- **Modo «Control AlbumWall-DJ»:** reproductor Web Playback SDK en el navegador. AlbumWall-DJ controla el punto de entrada
   (`position_ms`) y de salida de cada pista, y hace transiciones **secuenciales**: fade-out de volumen de la pista
   actual, pausa y arranque de la siguiente con fade-in. **Nunca suenan dos pistas a la vez.** El planificador de
   eventos debe tolerar la latencia de la API (medirla y compensarla) y recuperarse si el usuario controla la
@@ -252,7 +252,7 @@ dilo y propone alternativa en lugar de improvisar.
    `batidj plan` funcionando contra el catálogo sintético.
 2. **Datos reales:** OAuth PKCE, obtención de candidatos, proveedores de BPM con caché, y `batidj plan` con datos
    reales.
-3. **Reproducción y UI:** web con login, formulario, gráfica, plan, modo «Cola Spotify», modo «Control BatiDJ» y
+3. **Reproducción y UI:** web con login, formulario, gráfica, plan, modo «Cola Spotify», modo «Control AlbumWall-DJ» y
    exportación a playlist.
 4. **Directo y pulido:** replanificación en vivo, fijar/vetar/saltar, overrides manuales de BPM, manejo de errores
    y README final.

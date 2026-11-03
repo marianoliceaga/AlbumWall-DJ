@@ -5,7 +5,7 @@ export interface ProviderPolicy {
   label: string;
   /**
    * Whether two tracks may sound at once (crossfades). Spotify forbids it; with Audius and local
-   * files the audio goes through BatiDJ, so real crossfades are allowed.
+   * files the audio goes through AlbumWall-DJ, so real crossfades are allowed.
    */
   allowsOverlap: boolean;
 }
