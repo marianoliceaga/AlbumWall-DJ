@@ -80,7 +80,6 @@ function buildMenu(): Menu {
         { role: 'zoomOut', label: 'Reducir' },
         { type: 'separator' },
         { role: 'togglefullscreen', label: 'Pantalla completa' },
-        { role: 'toggleDevTools', label: 'Herramientas de desarrollo' },
       ],
     },
     {
