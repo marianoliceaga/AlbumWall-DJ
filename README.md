@@ -214,6 +214,14 @@ La música de Audius es de sus artistas: AlbumWall-DJ muestra el nombre y, con `
 - [`docs/architecture.md`](docs/architecture.md): módulos, modelo de dominio, planificador, reproducción y
   decisiones.
 
+### Microsoft Store
+
+`pnpm --filter @batidj/desktop dist:store` genera `AlbumWall-DJ-<versión>-store-x64.msix` (solo en Windows: necesita
+`makeappx` del SDK de Windows) con la identidad reservada en Partner Center (`2036Mendoza.AlbumWall-DJ`, editor
+`Mendoza`) y sus imágenes de la tienda (`apps/desktop/build/appx`). El workflow de Windows lo compila, comprueba que
+el manifiesto lleva esa identidad y lo deja como artefacto `AlbumWall-DJ-store-x64`, pero no lo publica en los
+releases. Se sube a mano en Partner Center, que lo firma; el precio y los mercados se configuran allí.
+
 ### Publicar un release
 
 1. Sube la versión en `apps/desktop/package.json` con un PR (como el #12) y fusiónalo.

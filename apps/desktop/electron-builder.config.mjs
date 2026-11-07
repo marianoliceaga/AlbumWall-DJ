@@ -12,7 +12,9 @@ const canBuildInstaller =
  * - portable: one .exe that unpacks itself to a temporary folder on each run and keeps AlbumWall-DJ's
  *   data in «AlbumWall-DJ-datos» next to it;
  * - installer: a one-click, per-user installer (no administrator rights) with shortcuts and an
- *   uninstaller; the installed app keeps its data in the user's AppData folder.
+ *   uninstaller; the installed app keeps its data in the user's AppData folder;
+ * - Microsoft Store (`pnpm dist:store`): an MSIX package for the paid Store listing. The Store signs
+ *   it on submission; price and markets are set in Partner Center. Its tile images are in build/appx.
  * @type {import('electron-builder').Configuration}
  */
 export default {
@@ -41,6 +43,17 @@ export default {
   portable: {
     artifactName: 'AlbumWall-DJ-${version}-portable-x64.${ext}',
     requestExecutionLevel: 'user',
+  },
+  // Identity reserved in Partner Center (AlbumWall-DJ → Product identity): must match exactly.
+  appx: {
+    identityName: '2036Mendoza.AlbumWall-DJ',
+    publisher: 'CN=CEBE635E-D12C-469E-86DC-97E11F901971',
+    publisherDisplayName: 'Mendoza',
+    displayName: 'AlbumWall-DJ',
+    applicationId: 'AlbumWallDJ',
+    backgroundColor: '#1d2433',
+    languages: ['es-ES', 'en-US'],
+    artifactName: 'AlbumWall-DJ-${version}-store-x64.msix',
   },
   nsis: {
     artifactName: 'AlbumWall-DJ-${version}-instalador-x64.${ext}',
