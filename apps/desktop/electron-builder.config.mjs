@@ -54,6 +54,9 @@ export default {
     backgroundColor: '#1d2433',
     languages: ['es-ES', 'en-US'],
     artifactName: 'AlbumWall-DJ-${version}-store-x64.msix',
+    // The Store refuses MSIX packages that run on Windows 10 1803 (10.0.17134) or older.
+    minVersion: '10.0.17763.0',
+    maxVersionTested: '10.0.26100.0',
   },
   nsis: {
     artifactName: 'AlbumWall-DJ-${version}-instalador-x64.${ext}',
