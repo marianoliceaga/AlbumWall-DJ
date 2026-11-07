@@ -97,6 +97,42 @@ jobs:
           if (Test-Path $installed.FullName) { throw 'The uninstaller left AlbumWall-DJ.exe behind.' }
           'Uninstalled.'
 
+      # Microsoft Store package (MSIX, paid listing). Not signed here: the Store signs it on
+      # submission. Check that it carries the Partner Center identity and its own tile images.
+      - name: Store package (MSIX)
+        run: pnpm --filter @batidj/desktop exec electron-builder --config electron-builder.config.mjs --win appx --x64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Check the Store package
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem apps/desktop/release/*-store-x64.msix | Select-Object -First 1
+          if (-not $msix) { throw 'No .msix was built.' }
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP 'msix'
+          & $makeappx.FullName unpack /p $msix.FullName /d $out /o | Out-Null
+          [xml]$manifest = Get-Content (Join-Path $out 'AppxManifest.xml')
+          $id = $manifest.Package.Identity
+          "$($id.Name) $($id.Publisher) $($id.Version) $($manifest.Package.Properties.PublisherDisplayName)"
+          if ($id.Name -ne '2036Mendoza.AlbumWall-DJ') { throw "Wrong identity name: $($id.Name)" }
+          if ($id.Publisher -ne 'CN=CEBE635E-D12C-469E-86DC-97E11F901971') { throw "Wrong publisher: $($id.Publisher)" }
+          if ($manifest.Package.Properties.PublisherDisplayName -ne 'Mendoza') { throw 'Wrong publisher display name.' }
+          if (-not $id.Version.EndsWith('.0')) { throw "The Store needs a version ending in .0: $($id.Version)" }
+          $logo = Join-Path $out $manifest.Package.Properties.Logo
+          if ((Get-FileHash $logo).Hash -ne (Get-FileHash apps/desktop/build/appx/StoreLogo.png).Hash) {
+            throw 'The package does not use AlbumWall-DJ''s own Store images.'
+          }
+          "OK: $($msix.Name), $([math]::Round($msix.Length / 1MB)) MB"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AlbumWall-DJ-store-x64
+          path: apps/desktop/release/*-store-x64.msix
+          if-no-files-found: error
+          retention-days: 30
+
       - uses: actions/upload-artifact@v7
         with:
           name: AlbumWall-DJ-portable-x64

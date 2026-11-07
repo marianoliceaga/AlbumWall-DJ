@@ -11,6 +11,7 @@
     "build": "pnpm --filter @batidj/web build && node build.mjs",
     "start": "pnpm build && electron .",
     "dist:win": "pnpm build && electron-builder --config electron-builder.config.mjs --win --x64",
+    "dist:store": "pnpm build && electron-builder --config electron-builder.config.mjs --win appx --x64",
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
