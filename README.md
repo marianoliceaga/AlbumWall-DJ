@@ -130,7 +130,7 @@ Para probarla sin empaquetar: `pnpm --filter @batidj/desktop start`.
 GitHub Actions los compila en Windows (`.github/workflows/desktop.yml`) en cada pull request y push a `main` que toque
 el código, y se puede lanzar a mano desde la pestaña Actions («Run workflow»). Arranca el portátil, instala, arranca
 y desinstala el instalador para comprobar que funcionan, y los deja como descargas de la ejecución (artefactos
-`AlbumWall-DJ-portable-x64` y `AlbumWall-DJ-instalador-x64`, 30 días).
+`AlbumWall-DJ-portable-x64`, `AlbumWall-DJ-instalador-x64` y `AlbumWall-DJ-store-x64`, 7 días; en los pull requests solo compila y prueba, sin guardarlos).
 
 ## Línea de comandos
 

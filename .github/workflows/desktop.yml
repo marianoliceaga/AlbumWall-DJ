@@ -120,29 +120,43 @@ jobs:
           if ($id.Publisher -ne 'CN=CEBE635E-D12C-469E-86DC-97E11F901971') { throw "Wrong publisher: $($id.Publisher)" }
           if ($manifest.Package.Properties.PublisherDisplayName -ne 'Mendoza') { throw 'Wrong publisher display name.' }
           if (-not $id.Version.EndsWith('.0')) { throw "The Store needs a version ending in .0: $($id.Version)" }
+          $target = $manifest.Package.Dependencies.TargetDeviceFamily
+          "Target: $($target.Name) $($target.MinVersion) .. $($target.MaxVersionTested)"
+          if ([version]$target.MinVersion -le [version]'10.0.17134.0') {
+            throw "The Store needs MinVersion above 10.0.17134.0: $($target.MinVersion)"
+          }
           $logo = Join-Path $out $manifest.Package.Properties.Logo
           if ((Get-FileHash $logo).Hash -ne (Get-FileHash apps/desktop/build/appx/StoreLogo.png).Hash) {
             throw 'The package does not use AlbumWall-DJ''s own Store images.'
           }
           "OK: $($msix.Name), $([math]::Round($msix.Length / 1MB)) MB"
 
-      - uses: actions/upload-artifact@v7
+      # Kept only for main, hand-run builds and releases: pull requests just build and test, so
+      # that their copies do not fill the account's artifact storage.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
         with:
           name: AlbumWall-DJ-store-x64
           path: apps/desktop/release/*-store-x64.msix
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
-      - uses: actions/upload-artifact@v7
+      # Kept only for main, hand-run builds and releases: pull requests just build and test, so
+      # that their copies do not fill the account's artifact storage.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
         with:
           name: AlbumWall-DJ-portable-x64
           path: apps/desktop/release/*-portable-x64.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
-      - uses: actions/upload-artifact@v7
+      # Kept only for main, hand-run builds and releases: pull requests just build and test, so
+      # that their copies do not fill the account's artifact storage.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
         with:
           name: AlbumWall-DJ-instalador-x64
           path: apps/desktop/release/*-instalador-x64.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
