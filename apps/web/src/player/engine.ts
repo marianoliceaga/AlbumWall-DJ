@@ -4,7 +4,6 @@ import { gridCovers, matchBeats, type BeatGrid } from './beats';
 import {
   dropScript,
   dropTiming,
-  endsCleanly,
   FILTER_OPEN_HZ,
   firstAt,
   inTrackDropSteps,
@@ -509,7 +508,8 @@ export class MixPlayer {
     const remaining = (this.endOf(current) - deck.position()) / deck.rate();
     if (next === undefined || item.fadeOutSec <= 0) {
       this.plannedAt = undefined;
-      this.announce(next === undefined ? undefined : 'end-to-end');
+      // No transition: the next track simply starts when this one ends.
+      this.announce(undefined);
       if (deck.ended() || remaining <= item.fadeOutSec) this.handOver(current, item.fadeOutSec);
       return;
     }
@@ -551,14 +551,9 @@ export class MixPlayer {
 
   /** What the transition from `from` into `item` can count on. */
   private contextFor(from: Active, item: TimelineItem): TransitionContext {
-    const outCues = this.beats?.cues?.(from.item);
     const inCues = this.beats?.cues?.(item);
     const rate = from.deck.rate();
     const end = this.endOf(from);
-    const hardEnd = Math.min(
-      from.item.entry.cueOutSec,
-      from.deck.duration() ?? Number.POSITIVE_INFINITY,
-    );
     const outGrid = [this.beats?.grid(from.item, 'out'), this.beats?.grid(from.item, 'in')].find(
       (g): g is BeatGrid => g !== undefined && gridCovers(g, end),
     );
@@ -570,9 +565,6 @@ export class MixPlayer {
         position: from.deck.position(),
         rate,
         end,
-        soundEnd: Math.min(hardEnd, outCues?.endSec ?? hardEnd),
-        hardEnd,
-        cleanEnding: endsCleanly(outCues),
         grid: outGrid,
         styles: from.item.entry.track.styles,
       },

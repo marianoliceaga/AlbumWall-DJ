@@ -4,7 +4,6 @@ import {
   buildScript,
   dropTiming,
   inTrackDropSteps,
-  endsCleanly,
   fadeOutCurve,
   firstAt,
   planTransition,
@@ -26,9 +25,6 @@ function context(change: {
       position: 100,
       rate: 1,
       end: 300,
-      soundEnd: 310,
-      hardEnd: 320,
-      cleanEnding: false,
       styles: [],
       ...change.out,
     },
@@ -54,19 +50,16 @@ describe('preferredTransitions', () => {
     expect(preferredTransitions(ctx)).toEqual(['bass-swap', 'phrase', 'fade']);
   });
 
-  it('beatmixes other matching tempos for a phrase, unless the songs end and start cleanly', () => {
+  it('beatmixes other matching tempos for a phrase', () => {
     const songs = {
       out: { grid: grid(96), styles: ['reggaeton'] },
       in: { grid: grid(95), styles: ['trap latino'] },
       match: true,
     };
     expect(preferredTransitions(context(songs))).toEqual(['phrase', 'fade']);
-    const clean = context({
-      ...songs,
-      out: { ...songs.out, cleanEnding: true },
-      in: { ...songs.in, loud: 2.5 },
-    });
-    expect(preferredTransitions(clean)).toEqual(['end-to-end', 'phrase', 'cut', 'fade']);
+    // A next song that starts strong can also be cut, after the phrase beatmix.
+    const strong = context({ ...songs, in: { ...songs.in, loud: 2.5 } });
+    expect(preferredTransitions(strong)).toEqual(['phrase', 'cut', 'fade']);
   });
 
   it('cuts between songs whose tempos do not match when the next one starts strong', () => {
@@ -134,22 +127,20 @@ describe('scripts', () => {
     expect(script?.inStart).toBeCloseTo(2.3 - 1.5, 6);
   });
 
-  it('end-to-end and cut: instant switch on a beat, coming in where the next track gets loud', () => {
+  it('cut: instant switch on the last loud beat, coming in where the next track gets loud', () => {
     const ctx = context({
-      out: { grid: grid(120, 0), cleanEnding: true, soundEnd: 305.1 },
+      out: { grid: grid(120, 0) },
       in: { grid: grid(100, 0.2), loud: 6.1 },
     });
-    const e2e = buildScript('end-to-end', ctx);
-    expect(e2e?.endAt).toBeCloseTo(305, 6);
-    expect(e2e?.audibleAt).toBeCloseTo(305, 6);
-    // Nearest incoming beat to 6.1 s is 6.2 s.
-    expect((e2e?.inStart ?? 0) + 1.5).toBeCloseTo(6.2, 6);
-    expect(e2e?.steps.map((s) => [s.deck, s.at, s.gain?.to])).toEqual([
-      ['out', e2e?.endAt, 0],
-      ['in', e2e?.endAt, 1],
-    ]);
     const cut = buildScript('cut', ctx);
     expect(cut?.endAt).toBeCloseTo(300, 6);
+    expect(cut?.audibleAt).toBeCloseTo(300, 6);
+    // Nearest incoming beat to 6.1 s is 6.2 s.
+    expect((cut?.inStart ?? 0) + 1.5).toBeCloseTo(6.2, 6);
+    expect(cut?.steps.map((s) => [s.deck, s.at, s.gain?.to])).toEqual([
+      ['out', cut?.endAt, 0],
+      ['in', cut?.endAt, 1],
+    ]);
   });
 
   it('bass swap: 4 silent bars, 8 bars without the incoming bass, swap, 8 bars to fade out', () => {
@@ -222,12 +213,6 @@ describe('helpers', () => {
     expect(fadeOutCurve(1)).toBe(0);
     for (let p = 0; p < 1; p += 0.01)
       expect(fadeOutCurve(p + 0.01)).toBeLessThanOrEqual(fadeOutCurve(p));
-  });
-
-  it('tells clean endings from fade-outs', () => {
-    expect(endsCleanly({ inSec: 0, loudSec: 0, outSec: 200, endSec: 201 })).toBe(true);
-    expect(endsCleanly({ inSec: 0, loudSec: 0, outSec: 200, endSec: 215 })).toBe(false);
-    expect(endsCleanly(undefined)).toBe(false);
   });
 });
 

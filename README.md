@@ -62,13 +62,12 @@ siguiente, y salta el fundido de salida y el silencio final de una y el silencio
 transición mezcla dos pistas que se oyen, en vez de la cola de una con el arranque de la otra. Para mezclas más
 largas, sube el fundido en «Ajustes avanzados» (16 a 30 s quedan bien en música electrónica).
 
-**Transiciones:** AlbumWall-DJ elige para cada cambio de pista una de las cinco técnicas básicas de un DJ, según lo que
+**Transiciones:** AlbumWall-DJ elige para cada cambio de pista una de cuatro técnicas básicas de un DJ, según lo que
 sabe de las dos pistas, y la barra muestra cuál va a usar:
 
 - **Cambio de bajos**: entre house, techno, trance o disco con tempos que se pueden cuadrar. La siguiente entra sin
   graves, se intercambian los bajos en un golpe y la anterior se apaga.
 - **Mezcla de una frase**: otros tempos que se pueden cuadrar; las dos suenan juntas 8 compases.
-- **Final a final**: si una pista acaba limpia y la siguiente arranca con fuerza.
 - **Corte**: entre canciones (urbano, latino, pop, rock…) de tempos distintos cuando la siguiente arranca con fuerza;
   cambio instantáneo en el golpe.
 - **Fundido**, en cualquier otro caso o si hay dudas: la anterior baja de golpe y se apaga despacio, y la siguiente

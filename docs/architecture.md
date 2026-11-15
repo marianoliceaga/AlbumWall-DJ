@@ -277,7 +277,7 @@ el fundido, así que las fronteras de tramo se mantienen con fundidos.
 `MixPlayer` reproduce el plan con **dos platos alternos**. No depende del DOM: los platos (`Deck`) y el reloj
 (`Ticker`) se inyectan, y los tests los simulan.
 
-- Cada 100 ms mira la posición del plato activo y planifica la transición hacia la siguiente pista (una de las cinco
+- Cada 100 ms mira la posición del plato activo y planifica la transición hacia la siguiente pista (una de las cuatro
   de [Transiciones](#transiciones)). Cuando llega su primer paso, la congela y la ejecuta.
 - Sin solape permitido (fuente que no lo admite o sesión con fundido 0): para la pista y solo después arranca la
   siguiente.
@@ -383,21 +383,19 @@ oírse:
 - En la aplicación de escritorio, `backgroundThrottling: false` mantiene el reloj del reproductor a 10 Hz aunque la
   ventana esté minimizada.
 - `mixPoints` también da dónde la pista ya suena a nivel pleno (`loudSec`: arranca «con fuerza» si llega en 8 s o
-  menos) y dónde se apaga del todo (`endSec`: si está a 2 s o menos de la salida, la pista **acaba limpia**, sin
-  fundido de salida).
+  menos) y dónde se apaga del todo (`endSec`; las transiciones ya no lo usan desde que se quitó «final a final»).
 
 ### Transiciones
 
-`player/transitions.ts` elige y describe cada transición; el motor solo ejecuta el guion. Son las cinco técnicas
+`player/transitions.ts` elige y describe cada transición; el motor solo ejecuta el guion. Son cuatro técnicas
 básicas de un DJ:
 
 | Transición             | Qué hace                                                                                                                                                                                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Fundido             | La saliente baja 6 dB de golpe y luego se apaga despacio durante el fundido de la sesión; a los tres cuartos entra la siguiente a volumen pleno, en un golpe de la saliente y en su primer golpe. Vale entre tempos y géneros distintos        |
-| 2. Final a final       | La saliente suena hasta su final limpio; la siguiente entra en el golpe siguiente, donde ya suena fuerte (salta una intro de hasta 8 s, como una edición de radio)                                                                             |
-| 3. Corte               | En el último golpe antes de que la saliente empiece a apagarse, cambio instantáneo a la siguiente, también desde donde suena fuerte                                                                                                            |
-| 4. Mezcla de una frase | Con los tempos cuadrados: la siguiente arranca en silencio 4 compases para engancharse, suenan juntas 8 compases (cada una a −3 dB, como el crossfader en el centro) y la saliente se va en 1 compás                                           |
-| 5. Cambio de bajos     | Con los tempos cuadrados: 4 compases en silencio, 8 compases con la entrante sin graves, cambio de bajos en el golpe (graves a la entrante, fuera de la saliente) y 8 compases más en los que la saliente, sin bajo, se apaga en los 4 últimos |
+| 2. Corte               | En el último golpe antes de que la saliente empiece a apagarse, cambio instantáneo a la siguiente, también desde donde suena fuerte                                                                                                            |
+| 3. Mezcla de una frase | Con los tempos cuadrados: la siguiente arranca en silencio 4 compases para engancharse, suenan juntas 8 compases (cada una a −3 dB, como el crossfader en el centro) y la saliente se va en 1 compás                                           |
+| 4. Cambio de bajos     | Con los tempos cuadrados: 4 compases en silencio, 8 compases con la entrante sin graves, cambio de bajos en el golpe (graves a la entrante, fuera de la saliente) y 8 compases más en los que la saliente, sin bajo, se apaga en los 4 últimos |
 
 **Cuál usar** (`preferredTransitions`), de mejor a peor; si una no cabe en lo que queda de la saliente se pasa a la
 siguiente, y el fundido siempre cabe (se acorta si hace falta):
@@ -405,12 +403,10 @@ siguiente, y el fundido siempre cabe (se acorta si hace falta):
 1. Tempos que se pueden cuadrar (rejillas de las dos, «Cuadrar golpes» activado, ±8 %) entre géneros de bombo a
    negras (house y sus variantes, techno y sus variantes, trance, disco, electro): **cambio de bajos**, y si no cabe,
    **mezcla de una frase**.
-2. Saliente que acaba limpia y entrante que arranca con fuerza: **final a final** (antes que una mezcla de canciones,
-   cuyas voces chocarían).
-3. Otros tempos que se pueden cuadrar: **mezcla de una frase**.
-4. Canciones (urbano, latino, pop, rock, funk…) con rejillas conocidas cuya entrante arranca con fuerza, aunque los
+2. Otros tempos que se pueden cuadrar: **mezcla de una frase**.
+3. Canciones (urbano, latino, pop, rock, funk…) con rejillas conocidas cuya entrante arranca con fuerza, aunque los
    tempos no cuadren: **corte**.
-5. Todo lo demás, y siempre que falte análisis o haya dudas: **fundido**.
+4. Todo lo demás, y siempre que falte análisis o haya dudas: **fundido**.
 
 Detalles:
 
@@ -605,40 +601,41 @@ manuales mandan siempre.
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                 | Motivo                                                                                               |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                                      |
-| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                                       |
-| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                                      |
-| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                                   |
-| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                         |
-| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo              |
-| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                                     |
-| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                         |
-| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22             |
-| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                                      |
-| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                             |
-| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                            |
-| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                                |
-| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                             |
-| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                          |
-| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                         |
-| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                               |
-| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                         |
-| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                         |
-| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                           |
-| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                               |
-| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                                   |
-| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                                   |
-| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)          |
-| D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`)   |
-| D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo      |
-| D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                              |
-| D28 | Cinco transiciones de DJ elegidas por pista (tempos, géneros, final limpio, arranque fuerte), con el fundido por defecto | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre              |
-| D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                       |
-| D30 | Drop a mano con 8 compases de filtro y ruido sintetizado, un golpe de silencio y la entrante a su tempo                  | El silencio tapa el cambio de tempo y de tono; sin muestras de audio que distribuir                  |
-| D31 | Catálogo de estilos de la tabla de referencia, con los nombres compuestos separados                                      | Cada nombre se busca y se etiqueta por separado (Audius, etiquetas locales); comparten BPM y vecinos |
-| D32 | Releases por `workflow_dispatch` que compila, prueba y publica en la misma ejecución                                     | Lo publicado pasó las mismas pruebas en Windows; la versión se sube antes en un PR revisado          |
+| #   | Decisión                                                                                                                 | Motivo                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                                       |
+| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                                        |
+| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                                       |
+| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                                    |
+| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                          |
+| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo               |
+| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                                      |
+| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                          |
+| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22              |
+| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                                       |
+| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                              |
+| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                             |
+| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                                 |
+| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                              |
+| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                           |
+| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                          |
+| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                                |
+| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                          |
+| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                          |
+| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                            |
+| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                                |
+| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                                    |
+| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                                    |
+| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)           |
+| D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`)    |
+| D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo       |
+| D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                               |
+| D28 | Cuatro transiciones de DJ elegidas por pista (tempos, géneros, arranque fuerte), con el fundido por defecto              | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre               |
+| D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                        |
+| D30 | Drop a mano con 8 compases de filtro y ruido sintetizado, un golpe de silencio y la entrante a su tempo                  | El silencio tapa el cambio de tempo y de tono; sin muestras de audio que distribuir                   |
+| D31 | Catálogo de estilos de la tabla de referencia, con los nombres compuestos separados                                      | Cada nombre se busca y se etiqueta por separado (Audius, etiquetas locales); comparten BPM y vecinos  |
+| D32 | Releases por `workflow_dispatch` que compila, prueba y publica en la misma ejecución                                     | Lo publicado pasó las mismas pruebas en Windows; la versión se sube antes en un PR revisado           |
+| D33 | Sin «final a final»: quedan cambio de bajos, mezcla de una frase, corte y fundido                                        | Decisión de producto; un final limpio con arranque fuerte se resuelve con corte (canciones) o fundido |
 
 ## Riesgos y preguntas abiertas
 
