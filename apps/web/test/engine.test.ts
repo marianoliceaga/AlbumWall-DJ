@@ -645,30 +645,31 @@ describe('MixPlayer transitions', () => {
     },
   );
 
-  it('plays a clean ending to its last beat and starts the next track with a bang', async () => {
+  it('fades out of a clean ending into a track that starts with a bang (no end-to-end)', async () => {
     const grids = { t0: { bpm: 120, offsetSec: 0 }, t1: { bpm: 90, offsetSec: 0 } };
     const points = {
       t0: { inSec: 0, loudSec: 0, outSec: 195.2, endSec: 196.1 },
       t1: { inSec: 1, loudSec: 4, outSec: 190, endSec: 199 },
     };
-    const { player, decks, states, run, flush } = await setup(
+    const { player, states, run, flush } = await setup(
       planOf([entry(0, 'local'), entry(1, 'local')], 8),
       analyzed(grids, points),
     );
     await player.play();
     await flush();
-    const [a, b] = decks as [FakeDeck, FakeDeck];
-    const bAt: number[] = [];
-    let releasedAt: number | undefined;
-    await run(200, () => {
-      while (bAt.length < b.ramps.length) bAt.push(b.pos + (b.ramps[bAt.length]?.[3] ?? 0));
-      if (releasedAt === undefined && b.playing && !a.playing) releasedAt = b.pos;
-    });
-    expect(states.some((s) => s.transition === 'end-to-end')).toBe(true);
-    // The outgoing track sounds until 196.1 s: the next one comes in on the following beat (196.5 s),
-    // at its first loud beat (4 s), skipping its quiet intro.
-    expect(landing(b, bAt, 1)).toBeCloseTo(4, 1);
-    expect(releasedAt).toBeCloseTo(4, 0);
+    await run(200);
+    const kinds = new Set(states.map((s) => s.transition).filter(Boolean));
+    expect([...kinds]).toEqual(['fade']);
+  });
+
+  it('announces no transition when the session has no crossfade', async () => {
+    const { player, states, run, flush } = await setup(
+      planOf([entry(0, 'local'), entry(1, 'local')], 0),
+    );
+    await player.play();
+    await flush();
+    await run(10);
+    expect(states.some((s) => s.nextTransition !== undefined)).toBe(false);
   });
 
   it('brings the next track in at once when skipping while it is still silent', async () => {

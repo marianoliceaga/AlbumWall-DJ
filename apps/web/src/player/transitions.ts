@@ -1,4 +1,3 @@
-import type { MixPoints } from '@batidj/analysis';
 import { normalizeStyle, styleFamily } from '@batidj/core';
 import { alignedStart, gridCovers, type BeatGrid, type BeatMatch } from './beats';
 
@@ -6,20 +5,17 @@ import { alignedStart, gridCovers, type BeatGrid, type BeatMatch } from './beats
  * The five basic DJ transitions:
  * - fade: the outgoing track drops quickly, then fades slowly; the next one starts at full volume
  *   on a beat as the old one disappears. Works across tempos and genres: the default.
- * - end-to-end: the outgoing track plays to its clean ending and the next one starts with a bang on
- *   the following beat.
  * - cut: on a beat near the end of the outgoing track, the next one takes over instantly.
  * - phrase: single phrase beatmix. The next track starts silently on the beat, plays together with
  *   the outgoing one for a phrase (8 bars), then the outgoing one is mixed out.
  * - bass-swap: a longer beatmix where the next track comes in without bass; after a phrase the
  *   basslines are swapped, and the outgoing track, now without bass, fades out over another one.
  */
-export type TransitionKind = 'fade' | 'end-to-end' | 'cut' | 'phrase' | 'bass-swap' | 'drop';
+export type TransitionKind = 'fade' | 'cut' | 'phrase' | 'bass-swap' | 'drop';
 
 /** Spanish names for the UI. */
 export const TRANSITION_LABELS: Record<TransitionKind, string> = {
   fade: 'fundido',
-  'end-to-end': 'final a final',
   cut: 'corte',
   phrase: 'mezcla de una frase',
   'bass-swap': 'cambio de bajos',
@@ -71,11 +67,6 @@ export interface TransitionContext {
     rate: number;
     /** Last clearly audible point. */
     end: number;
-    /** Where its sound stops, and where the media (or its trim) ends. */
-    soundEnd: number;
-    hardEnd: number;
-    /** Ends cleanly: from full level to silence at once, without a fade-out. */
-    cleanEnding: boolean;
     grid?: BeatGrid | undefined;
     styles: readonly string[];
   };
@@ -101,8 +92,6 @@ export const LOOKAHEAD_SEC = 0.3;
 const PREROLL_SEC = 1.5;
 /** Longest intro skipped to come in where a track gets going (radio edit). */
 const MAX_INTRO_SKIP_SEC = 8;
-/** A track that goes from full level to silence within this long ends cleanly. */
-const CLEAN_END_SEC = 2;
 /** Ramp for instant switches: short enough to sound instant, long enough not to click. */
 const SWITCH_SEC = 0.02;
 /** Point of a fade at which the next track comes in. */
@@ -179,17 +168,10 @@ function inFamily(styles: readonly string[], family: Set<string>): boolean {
   return styles.some((s) => family.has(normalizeStyle(s)) || families.has(styleFamily(s) ?? ''));
 }
 
-/** True when the track goes from full level to silence at once (no fade-out). */
-export function endsCleanly(points: MixPoints | undefined): boolean {
-  return points !== undefined && points.endSec - points.outSec <= CLEAN_END_SEC;
-}
-
 /**
  * The transitions that suit two tracks, best first; the fade, which always works, comes last:
  * - Beatmixes need tempos that can be matched. Between four-on-the-floor genres (house, techno,
  *   trance, disco) the bassline swap comes first; otherwise the single phrase beatmix.
- * - A clean ending followed by a track that starts with a bang calls for end-to-end (before a
- *   phrase beatmix of songs, whose vocals would clash).
  * - Songs with known beats whose tempos do not match are cut on the beat when the next one starts
  *   strong.
  * - Anything else, or when the analysis is missing, fades.
@@ -200,7 +182,6 @@ export function preferredTransitions(ctx: TransitionContext): TransitionKind[] {
   const dance =
     inFamily(ctx.out.styles, FOUR_ON_THE_FLOOR) && inFamily(ctx.in.styles, FOUR_ON_THE_FLOOR);
   if (ctx.match && dance) prefs.push('bass-swap', 'phrase');
-  if (ctx.out.grid && ctx.out.cleanEnding && strong) prefs.push('end-to-end');
   if (ctx.match && !dance) prefs.push('phrase');
   const songs = inFamily(ctx.out.styles, SONGS) && inFamily(ctx.in.styles, SONGS);
   if (ctx.out.grid && ctx.in.grid && strong && songs) prefs.push('cut');
@@ -231,8 +212,6 @@ export function buildScript(kind: TransitionKind, ctx: TransitionContext): Scrip
   switch (kind) {
     case 'fade':
       return fade(ctx, ctx.fadeSec);
-    case 'end-to-end':
-      return endToEnd(ctx);
     case 'cut':
       return cut(ctx);
     case 'phrase':
@@ -264,24 +243,14 @@ function fade(ctx: TransitionContext, fadeSec: number): Script {
   };
 }
 
-/** End-to-end (#2): to the outgoing's last beat, then the next track on the following one. */
-function endToEnd(ctx: TransitionContext): Script | undefined {
-  const { out } = ctx;
-  const grid = usable(out.grid, out.soundEnd);
-  if (!grid) return undefined;
-  // The beat after the last hit, if the media lasts that long: a little silence is fine.
-  const at = beatAtOrBefore(grid, Math.min(out.soundEnd + period(grid) / 2, out.hardEnd - 0.05));
-  return switchAt(ctx, 'end-to-end', at);
-}
-
-/** Cut (#3): an instant switch on the last beat before the outgoing track starts to fade. */
+/** Cut (#2): an instant switch on the last beat before the outgoing track starts to fade. */
 function cut(ctx: TransitionContext): Script | undefined {
   const grid = usable(ctx.out.grid, ctx.out.end);
   if (!grid) return undefined;
   return switchAt(ctx, 'cut', beatAtOrBefore(grid, ctx.out.end));
 }
 
-function switchAt(ctx: TransitionContext, kind: TransitionKind, at: number): Script {
+function switchAt(ctx: TransitionContext, kind: 'cut', at: number): Script {
   return {
     kind,
     ...comeIn(ctx, at, entryPoint(ctx, true)),
@@ -294,7 +263,7 @@ function switchAt(ctx: TransitionContext, kind: TransitionKind, at: number): Scr
 }
 
 /**
- * Single phrase beatmix (#4) and bassline swap (#5), counted in beats back from the outgoing
+ * Single phrase beatmix (#3) and bassline swap (#4), counted in beats back from the outgoing
  * track's last loud beat. Phrase: 4 silent bars to lock on, 8 bars together, 1 bar to mix out.
  * Bassline swap: 4 silent bars, 8 bars with the incoming bass removed, swap, then 8 bars where the
  * outgoing track, without bass, fades out (its last 4 bars).
