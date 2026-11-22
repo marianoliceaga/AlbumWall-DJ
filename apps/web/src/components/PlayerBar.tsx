@@ -15,6 +15,8 @@ interface Props {
   onPause: () => void;
   onSkip: () => void;
   onDrop: (mode: DropMode) => void;
+  /** Recording of the master (see useRecorder). */
+  recorder: { recording: boolean; seconds: number; canStart: boolean; toggle: () => void };
   onStop: () => void;
 }
 
@@ -31,6 +33,7 @@ export function PlayerBar({
   onPause,
   onSkip,
   onDrop,
+  recorder,
   onStop,
 }: Props) {
   const item = timeline[state.index];
@@ -134,6 +137,20 @@ export function PlayerBar({
             title="Tensión de hasta 8 compases sobre esta pista, un golpe de silencio y vuelve a sonar entera."
           >
             Drop aquí
+          </button>
+          <button
+            type="button"
+            className="record-button"
+            onClick={recorder.toggle}
+            disabled={!recorder.recording && !recorder.canStart}
+            aria-pressed={recorder.recording}
+            title={
+              recorder.recording
+                ? 'Detener la grabación y guardar el archivo WAV'
+                : 'Grabar el master de la mezcla (lo que suena, en WAV de 16 bits) hasta que lo detengas'
+            }
+          >
+            {recorder.recording ? `■ ${formatClock(recorder.seconds)}` : '● Grabar'}
           </button>
         </div>
         <div className="progress">

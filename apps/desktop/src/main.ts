@@ -125,6 +125,16 @@ async function createWindow(): Promise<void> {
       backgroundThrottling: false,
     },
   });
+  // Downloads (recordings of the master, exported sessions) ask where to save, starting in Music.
+  window.webContents.session.on('will-download', (_event, item) => {
+    const name = item.getFilename();
+    const wav = name.toLowerCase().endsWith('.wav');
+    item.setSaveDialogOptions({
+      title: wav ? 'Guardar grabación' : 'Guardar',
+      defaultPath: join(app.getPath('music'), name),
+      ...(wav ? { filters: [{ name: 'Audio WAV', extensions: ['wav'] }] } : {}),
+    });
+  });
   // Links to Audius and the like open in the user's browser; the window only shows AlbumWall-DJ.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);

@@ -472,6 +472,18 @@ carga, o si no puede cargar, el audio sale sin procesar. Desactivado, el audio p
 durante 130 s, transición incluida. Tests: sonoridad de referencia (seno de 997 Hz a −20 dBFS = −20 LUFS a 48, 44,1
 y 22,05 kHz), puertas, techo nunca superado con ruido hasta 8× fondo de escala, compresión 2:1 y nivelado en el motor.
 
+### Grabar el master
+
+El botón «Grabar» graba lo que sale por los altavoces: un segundo procesador del mismo AudioWorklet
+(`batidj-recorder`, en `master.worklet.ts`) se conecta a la salida del compresor y limitador solo mientras se graba.
+Convierte cada bloque a 16 bits estéreo intercalado en el hilo de audio y manda bloques de medio segundo a la página
+(`startRecording` en `webaudio.ts`), que los guarda tal cual; al parar, `wavBlob` (`player/recording.ts`) les pone la
+cabecera WAV sin copiarlos. `useRecorder` lo ata al reproductor: no toma muestras en pausa, guarda al terminar o
+detener la sesión, y para al llegar al límite de 4 GiB de un WAV. El archivo se entrega como descarga
+(«AlbumWall-DJ <fecha> <hora> <estilos>.wav»); en la aplicación de escritorio, `will-download` abre «Guardar
+grabación» en la carpeta Música. Medido en Chromium: 8 s grabados con 2 s de pausa en medio dieron un WAV de 8,07 s,
+pico −3,00 dBFS y sin huecos.
+
 ### Cuadrar golpes (fase 5)
 
 Con «Cuadrar golpes» activado (por defecto; se recuerda en el navegador), las mezclas de una frase y los cambios
@@ -636,6 +648,7 @@ manuales mandan siempre.
 | D31 | Catálogo de estilos de la tabla de referencia, con los nombres compuestos separados                                      | Cada nombre se busca y se etiqueta por separado (Audius, etiquetas locales); comparten BPM y vecinos  |
 | D32 | Releases por `workflow_dispatch` que compila, prueba y publica en la misma ejecución                                     | Lo publicado pasó las mismas pruebas en Windows; la versión se sube antes en un PR revisado           |
 | D33 | Sin «final a final»: quedan cambio de bajos, mezcla de una frase, corte y fundido                                        | Decisión de producto; un final limpio con arranque fuerte se resuelve con corte (canciones) o fundido |
+| D34 | Grabar el master en vivo, en WAV de 16 bits, desde un AudioWorklet tras el limitador                                     | Sin pérdidas y legible en cualquier DAW; graba exactamente lo que suena, Drop y saltos incluidos      |
 
 ## Riesgos y preguntas abiertas
 
