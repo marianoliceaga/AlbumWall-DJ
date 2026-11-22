@@ -88,6 +88,13 @@ principio y el final de las próximas pistas y, en las mezclas de una frase y lo
 cambiar su tono) para que sus golpes caigan sobre los de la que sale. Si no encuentra un pulso claro o los tempos
 están demasiado lejos, usa otra transición. Descarga cada pista de Audius una vez más para analizarla.
 
+**Grabar** (botón de la barra de reproducción): graba el master de la mezcla, lo mismo que suena por los
+altavoces (después del compresor y el limitador si «Normalizar» está activado), en WAV estéreo de 16 bits, desde que
+lo pulsas hasta que lo vuelves a pulsar. Mientras la sesión está en pausa no graba, así que el archivo no tiene
+silencios; si la sesión termina o la detienes, se guarda sola. Al terminar, la aplicación de escritorio pregunta dónde
+guardarla (empieza en tu carpeta Música) y el navegador la descarga. Ocupa unos 10 MB por minuto; un WAV no puede
+pasar de 4 GB (unas 6 horas): al llegar ahí se guarda y se avisa.
+
 **Normalizar (−3 dB)** (casilla de la barra de reproducción, activada por defecto): iguala el volumen de todas las
 pistas a −14 LUFS (sube las flojas como mucho 6 dB) y pasa toda la sesión por un compresor suave (unos 2:1 por
 encima de −18 dBFS RMS) y un limitador: ningún pico supera −3 dBFS. Si el volumen de una pista se conoce cuando ya

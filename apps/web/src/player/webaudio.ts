@@ -1,6 +1,7 @@
 import { crossfadeGains } from '@batidj/core';
 import type { Deck, Effects, Ticker } from './engine';
 import masterWorkletUrl from './master.worklet.ts?worker&url';
+import { MAX_WAV_DATA_BYTES, wavBlob } from './recording';
 import { fadeOutCurve, FILTER_OPEN_HZ, type GainCurve } from './transitions';
 
 const CURVE_POINTS = 64;
@@ -197,6 +198,8 @@ let sharedContext: AudioContext | undefined;
 interface MasterBus {
   input: GainNode;
   processor?: AudioWorkletNode;
+  /** Settles once the AudioWorklet has loaded (with the processor) or failed (undefined). */
+  ready: Promise<AudioWorkletNode | undefined>;
 }
 
 let master: MasterBus | undefined;
@@ -210,9 +213,9 @@ function masterInput(context: AudioContext): AudioNode {
   if (master) return master.input;
   const input = context.createGain();
   input.connect(context.destination);
-  const bus: MasterBus = { input };
+  const bus: MasterBus = { input, ready: Promise.resolve(undefined) };
   master = bus;
-  context.audioWorklet
+  bus.ready = context.audioWorklet
     .addModule(masterWorkletUrl)
     .then(() => {
       const processor = new AudioWorkletNode(context, 'batidj-master', {
@@ -224,9 +227,11 @@ function masterInput(context: AudioContext): AudioNode {
       input.disconnect();
       input.connect(processor).connect(context.destination);
       bus.processor = processor;
+      return processor;
     })
     .catch((error: unknown) => {
       console.warn('AlbumWall-DJ: sin compresor ni limitador en la salida', error);
+      return undefined;
     });
   return input;
 }
@@ -235,6 +240,77 @@ function masterInput(context: AudioContext): AudioNode {
 export function setMasterProcessing(on: boolean): void {
   masterEnabled = on;
   master?.processor?.port.postMessage({ enabled: on });
+}
+
+/** A recording of the master in progress (see startRecording). */
+export interface MasterRecording {
+  readonly startedAt: Date;
+  /** Seconds recorded so far (pauses not counted). */
+  seconds(): number;
+  /** Stops taking sound while the player is paused, so the file has no silent gaps. */
+  setPaused(paused: boolean): void;
+  /** Ends the recording and returns it as a 16-bit stereo WAV file. */
+  stop(): Promise<Blob>;
+}
+
+let recorderNode: AudioWorkletNode | undefined;
+
+/**
+ * Starts recording what reaches the speakers: the master after the compressor and limiter (which
+ * pass the sound through untouched when «Normalizar» is off). Undefined until playback has started
+ * once (no audio yet) or when the AudioWorklet could not load. `onLimit` is called when the file
+ * reaches the 4 GiB a WAV can hold (about six hours), and the recording should then be stopped.
+ */
+export async function startRecording(onLimit: () => void): Promise<MasterRecording | undefined> {
+  const bus = master;
+  const context = sharedContext;
+  if (!bus || !context) return undefined;
+  const processor = await bus.ready;
+  if (!processor) return undefined;
+  if (!recorderNode) {
+    recorderNode = new AudioWorkletNode(context, 'batidj-recorder', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    // A silent path to the speakers keeps the recorder running in every browser.
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    recorderNode.connect(silent).connect(context.destination);
+  }
+  const node = recorderNode;
+  const chunks: Int16Array[] = [];
+  let bytes = 0;
+  let limited = false;
+  let finish: (() => void) | undefined;
+  node.port.onmessage = (event: MessageEvent<{ block?: Int16Array; done?: boolean }>) => {
+    const { block, done } = event.data;
+    if (block && bytes + block.byteLength <= MAX_WAV_DATA_BYTES) {
+      chunks.push(block);
+      bytes += block.byteLength;
+    } else if (block && !limited) {
+      limited = true;
+      onLimit();
+    }
+    if (done) finish?.();
+  };
+  node.port.postMessage({ paused: false });
+  processor.connect(node);
+  const sampleRate = context.sampleRate;
+  return {
+    startedAt: new Date(),
+    seconds: () => bytes / (sampleRate * 4),
+    setPaused: (paused) => node.port.postMessage({ paused }),
+    stop: () =>
+      new Promise<Blob>((resolve) => {
+        finish = () => {
+          node.port.onmessage = null;
+          resolve(wavBlob(sampleRate, chunks));
+        };
+        processor.disconnect(node);
+        node.port.postMessage({ flush: true, paused: true });
+      }),
+  };
 }
 
 /** One AudioContext for the page; created lazily so that it starts after a user gesture. */

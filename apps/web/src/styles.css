@@ -3,6 +3,7 @@
   color-scheme: light;
   --page: #f9f9f7;
   --surface-1: #fcfcfb;
+  --danger: #c62828;
   --surface-2: #f0efec;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
@@ -30,6 +31,7 @@
     color-scheme: dark;
     --page: #0d0d0d;
     --surface-1: #1a1a19;
+    --danger: #ef5350;
     --surface-2: #262624;
     --text-primary: #ffffff;
     --text-secondary: #c3c2b7;
@@ -47,6 +49,7 @@
   color-scheme: dark;
   --page: #0d0d0d;
   --surface-1: #1a1a19;
+  --danger: #ef5350;
   --surface-2: #262624;
   --text-primary: #ffffff;
   --text-secondary: #c3c2b7;
@@ -750,6 +753,29 @@ button.round {
   background: var(--accent);
   color: var(--surface-1);
   opacity: 1;
+}
+
+.record-button {
+  padding: 4px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.record-button:disabled {
+  border-color: var(--grid);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.record-button[aria-pressed='true'] {
+  background: var(--danger);
+  color: #fff;
 }
 
 .player-switches {

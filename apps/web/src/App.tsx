@@ -16,6 +16,7 @@ import { PlayerBar } from './components/PlayerBar';
 import { SessionForm } from './components/SessionForm';
 import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
+import { useRecorder } from './player/useRecorder';
 import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
 
 /** Player switches remembered in this browser (on unless turned off). */
@@ -90,6 +91,7 @@ export function App() {
     live.replaceFailed,
     normalize,
   );
+  const recorder = useRecorder(player.state.status, session ? session.spec.styles : [], addNotice);
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
   const started = player.state.status === 'playing' || player.state.status === 'paused';
   /** Last entry that has started; everything up to it stays when replanning. */
@@ -313,6 +315,7 @@ export function App() {
           onPause={player.pause}
           onSkip={player.skip}
           onDrop={player.drop}
+          recorder={recorder}
           onStop={player.stop}
         />
       )}
