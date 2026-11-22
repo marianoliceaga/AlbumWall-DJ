@@ -472,6 +472,23 @@ carga, o si no puede cargar, el audio sale sin procesar. Desactivado, el audio p
 durante 130 s, transición incluida. Tests: sonoridad de referencia (seno de 997 Hz a −20 dBFS = −20 LUFS a 48, 44,1
 y 22,05 kHz), puertas, techo nunca superado con ruido hasta 8× fondo de escala, compresión 2:1 y nivelado en el motor.
 
+### Guardar y abrir sesiones
+
+`sessionFile.ts` define el archivo de sesión: JSON con `format: "albumwall-dj-session"`, `version: 1`, `savedAt`, y lo
+necesario para recuperar la misma sesión sin buscar de nuevo: el formulario, la especificación, las fuentes, las
+candidatas con su BPM de origen (`rawPool`), el plan, las notas y las pistas quitadas. `parseSessionFile` comprueba el
+formato y la versión y explica en castellano por qué no se puede abrir un archivo. `useSession().restore` lo convierte
+en una sesión nueva (otro `id`, así el reproductor se detiene) aplicando las correcciones de BPM actuales y
+recalculando la curva. Las URL de audio locales son relativas (`/api/local/stream?id=…`), así que una sesión guardada
+sigue sonando aunque la aplicación arranque en otro puerto; las pistas que ya no existen las reemplaza el reproductor
+cuando les toca, como cualquier pista que no se puede reproducir.
+
+En la web son botones («Guardar sesión», «Abrir sesión…», también en la pantalla vacía). En la aplicación de
+escritorio, **Archivo → Abrir sesión…** (Ctrl+O) y **Guardar sesión…** (Ctrl+S) envían a la página un evento
+`albumwall:menu` con `executeJavaScript(…, true)` (como gesto del usuario, para que pueda abrir el selector de
+archivos); «Elegir carpeta de música…» pasa a Ctrl+Mayús+O. Guardar abre «Guardar sesión» en la carpeta Música.
+Los nombres de archivo van sin acentos: Chromium descarta un nombre con acentos y deja «download».
+
 ### Grabar el master
 
 El botón «Grabar» graba lo que sale por los altavoces: un segundo procesador del mismo AudioWorklet
@@ -613,42 +630,43 @@ manuales mandan siempre.
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                 | Motivo                                                                                                |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                                       |
-| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                                        |
-| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                                       |
-| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                                    |
-| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                          |
-| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo               |
-| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                                      |
-| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                          |
-| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22              |
-| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                                       |
-| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                              |
-| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                             |
-| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                                 |
-| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                              |
-| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                           |
-| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                          |
-| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                                |
-| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                          |
-| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                          |
-| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                            |
-| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                                |
-| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                                    |
-| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                                    |
-| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)           |
-| D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`)    |
-| D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo       |
-| D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                               |
-| D28 | Cuatro transiciones de DJ elegidas por pista (tempos, géneros, arranque fuerte), con el fundido por defecto              | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre               |
-| D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                        |
-| D30 | Drop a mano con 8 compases de filtro y ruido sintetizado, un golpe de silencio y la entrante a su tempo                  | El silencio tapa el cambio de tempo y de tono; sin muestras de audio que distribuir                   |
-| D31 | Catálogo de estilos de la tabla de referencia, con los nombres compuestos separados                                      | Cada nombre se busca y se etiqueta por separado (Audius, etiquetas locales); comparten BPM y vecinos  |
-| D32 | Releases por `workflow_dispatch` que compila, prueba y publica en la misma ejecución                                     | Lo publicado pasó las mismas pruebas en Windows; la versión se sube antes en un PR revisado           |
-| D33 | Sin «final a final»: quedan cambio de bajos, mezcla de una frase, corte y fundido                                        | Decisión de producto; un final limpio con arranque fuerte se resuelve con corte (canciones) o fundido |
-| D34 | Grabar el master en vivo, en WAV de 16 bits, desde un AudioWorklet tras el limitador                                     | Sin pérdidas y legible en cualquier DAW; graba exactamente lo que suena, Drop y saltos incluidos      |
+| #   | Decisión                                                                                                                 | Motivo                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| D1  | TypeScript **6.0**, no 7                                                                                                 | `typescript-eslint` 8.70 exige TypeScript < 6.1                                                                   |
+| D2  | Paquetes internos exportan `.ts` fuente; las apps se ejecutan con `tsx` (Node) y Vite (web); `moduleResolution: Bundler` | Sin pasos de build intermedios ni extensiones `.js` en imports                                                    |
+| D3  | El planificador corre en el navegador y en la CLI, no en el servidor                                                     | Replanificación en < 1 s sin red; el servidor solo aporta datos                                                   |
+| D4  | Los comandos del reproductor los lanza el navegador directamente contra `api.spotify.com`                                | Menos latencia; el access token ya está en el navegador por el SDK                                                |
+| D5  | Estilo de una pista = estilos de las búsquedas que la encontraron + géneros de artista de GetSongBPM                     | `genres` de artista está obsoleto en Spotify                                                                      |
+| D6  | ISRC opcional                                                                                                            | El OpenAPI no lo marca obsoleto, pero hay informes de que desaparece en modo desarrollo                           |
+| D7  | Premium se detecta por `account_error` del SDK o por 403 del reproductor                                                 | `product` de `/me` está obsoleto                                                                                  |
+| D8  | Metadatos de Spotify en caché con TTL de 24 h; BPM de terceros persistentes                                              | Política de caché de Spotify                                                                                      |
+| D9  | Caché detrás de una interfaz `Cache`; elegir en la fase 2 entre `better-sqlite3` y `node:sqlite`                         | `better-sqlite3` necesita binarios nativos; `node:sqlite` aún es experimental en Node 22                          |
+| D10 | Orquestador puro con reloj inyectado                                                                                     | Probar la invariante de no solape sin navegador                                                                   |
+| D11 | Tonalidad normalizada a Camelot (conversión desde Open Key y desde `key_of`)                                             | GetSongBPM usa Open Key; Camelot es lo habitual en DJing                                                          |
+| D12 | Audius y archivos locales como fuentes principales; Spotify opcional                                                     | Spotify exige Premium para el Client ID y para reproducir                                                         |
+| D13 | Solapar o no depende de la fuente (`PROVIDER_POLICIES`)                                                                  | Con audio propio o de Audius se pueden hacer fundidos; con Spotify no                                             |
+| D14 | Caché en ficheros JSON en la fase 2                                                                                      | Suficiente para la CLI y sin binarios nativos; SQLite si hace falta (D9)                                          |
+| D15 | El planificador cuenta cada pista como duración − fundido                                                                | Las fronteras de tramo siguen siendo correctas cuando las pistas se solapan                                       |
+| D16 | Motor de reproducción sin DOM, con platos y reloj inyectados; fundidos con Web Audio                                     | Tests deterministas; fundidos suaves aunque se ralenticen los temporizadores                                      |
+| D17 | El servidor solo responde a Host de loopback y solo sirve audio dentro de la carpeta de música                           | Evitar DNS rebinding y lectura de ficheros arbitrarios                                                            |
+| D18 | Las pistas que deben quedarse son anclas del planificador (fijadas, o todas menos una al cambiarla)                      | Un solo mecanismo para fijar, cambiar una pista y aplicar cambios en directo                                      |
+| D19 | Correcciones de BPM en un fichero de configuración compartido por web y CLI                                              | Persisten entre sesiones y fuentes; la web puede deshacerlas                                                      |
+| D20 | Análisis de audio propio en TypeScript (sin Essentia, que es AGPL, ni binarios nativos)                                  | Mismo código en Node, navegador y tests; licencia MIT del proyecto intacta                                        |
+| D21 | Decodificar con `audio-decode` (MIT, WASM) en Node y con `decodeAudioData` en el navegador                               | Sin ffmpeg ni dependencias del sistema                                                                            |
+| D22 | La CLI y el servidor guardan solo BPM y tonalidad; las rejillas las calcula el reproductor cerca de cada transición      | Una rejilla solo es exacta cerca de donde se midió                                                                |
+| D23 | El medio golpe se resuelve comparando los patrones rítmicos de las dos pistas, no en cada pista por separado             | Solo con ataques no se distingue fiablemente golpe de contratiempo                                                |
+| D24 | Cuadrar con `playbackRate` (tono conservado), saltos mientras la entrante suena baja y empujones de velocidad después    | Precisión de milisegundos sin reproducir desde audio decodificado (cientos de MB por pista)                       |
+| D25 | Escritorio con Electron que ejecuta el servidor existente dentro de la aplicación                                        | Reutiliza web y servidor sin cambios; el reproductor necesita Chromium (Web Audio, `playbackRate`)                |
+| D26 | Proceso principal empaquetado con esbuild en un solo archivo, sin `node_modules`                                         | electron-builder y pnpm no se llevan bien con los enlaces del monorepo; el `.asar` queda mínimo                   |
+| D27 | Las transiciones usan puntos de mezcla medidos en el audio, no el final del archivo                                      | Un fundido sobre la cola en silencio de una pista no suena a transición                                           |
+| D28 | Cuatro transiciones de DJ elegidas por pista (tempos, géneros, arranque fuerte), con el fundido por defecto              | Cada par de pistas pide una técnica distinta; ante la duda, el fundido funciona siempre                           |
+| D29 | Normalizar con nivelado por pista (−14 LUFS) más compresor y limitador propios en un AudioWorklet (techo −3 dBFS)        | `DynamicsCompressorNode` añade compensación automática y no garantiza el techo                                    |
+| D30 | Drop a mano con 8 compases de filtro y ruido sintetizado, un golpe de silencio y la entrante a su tempo                  | El silencio tapa el cambio de tempo y de tono; sin muestras de audio que distribuir                               |
+| D31 | Catálogo de estilos de la tabla de referencia, con los nombres compuestos separados                                      | Cada nombre se busca y se etiqueta por separado (Audius, etiquetas locales); comparten BPM y vecinos              |
+| D32 | Releases por `workflow_dispatch` que compila, prueba y publica en la misma ejecución                                     | Lo publicado pasó las mismas pruebas en Windows; la versión se sube antes en un PR revisado                       |
+| D33 | Sin «final a final»: quedan cambio de bajos, mezcla de una frase, corte y fundido                                        | Decisión de producto; un final limpio con arranque fuerte se resuelve con corte (canciones) o fundido             |
+| D34 | Grabar el master en vivo, en WAV de 16 bits, desde un AudioWorklet tras el limitador                                     | Sin pérdidas y legible en cualquier DAW; graba exactamente lo que suena, Drop y saltos incluidos                  |
+| D35 | Sesiones guardadas como JSON con candidatas y plan, abiertas tal cual                                                    | Se recupera la misma mezcla sin depender de que la búsqueda devuelva lo mismo; lo que falte se reemplaza al sonar |
 
 ## Riesgos y preguntas abiertas
 

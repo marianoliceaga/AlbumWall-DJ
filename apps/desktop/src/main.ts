@@ -55,14 +55,34 @@ async function chooseMusicFolder(): Promise<void> {
   }
 }
 
+/** Asks the page to save or open a session (the page holds the session; see App.tsx). */
+function sendMenuAction(action: 'save-session' | 'open-session'): void {
+  // Run as a user gesture, so that the page may open its file chooser.
+  void window?.webContents.executeJavaScript(
+    `window.dispatchEvent(new CustomEvent('albumwall:menu', { detail: ${JSON.stringify(action)} }))`,
+    true,
+  );
+}
+
 function buildMenu(): Menu {
   const template: MenuItemConstructorOptions[] = [
     {
       label: 'Archivo',
       submenu: [
         {
-          label: 'Elegir carpeta de música…',
+          label: 'Abrir sesión…',
           accelerator: 'CmdOrCtrl+O',
+          click: () => sendMenuAction('open-session'),
+        },
+        {
+          label: 'Guardar sesión…',
+          accelerator: 'CmdOrCtrl+S',
+          click: () => sendMenuAction('save-session'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Elegir carpeta de música…',
+          accelerator: 'CmdOrCtrl+Shift+O',
           click: () => void chooseMusicFolder(),
         },
         { label: 'Abrir carpeta de datos', click: () => void shell.openPath(location.dir) },
@@ -128,11 +148,14 @@ async function createWindow(): Promise<void> {
   // Downloads (recordings of the master, exported sessions) ask where to save, starting in Music.
   window.webContents.session.on('will-download', (_event, item) => {
     const name = item.getFilename();
-    const wav = name.toLowerCase().endsWith('.wav');
+    const ext = name.toLowerCase().split('.').pop();
     item.setSaveDialogOptions({
-      title: wav ? 'Guardar grabación' : 'Guardar',
+      title: ext === 'wav' ? 'Guardar grabación' : ext === 'json' ? 'Guardar sesión' : 'Guardar',
       defaultPath: join(app.getPath('music'), name),
-      ...(wav ? { filters: [{ name: 'Audio WAV', extensions: ['wav'] }] } : {}),
+      ...(ext === 'wav' ? { filters: [{ name: 'Audio WAV', extensions: ['wav'] }] } : {}),
+      ...(ext === 'json'
+        ? { filters: [{ name: 'Sesión de AlbumWall-DJ', extensions: ['json'] }] }
+        : {}),
     });
   });
   // Links to Audius and the like open in the user's browser; the window only shows AlbumWall-DJ.

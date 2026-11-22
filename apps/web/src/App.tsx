@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   parseSessionInput,
   playbackTimeline,
@@ -18,6 +18,7 @@ import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
 import { useRecorder } from './player/useRecorder';
 import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
+import { parseSessionFile, serializeSession, sessionFileName } from './sessionFile';
 
 /** Player switches remembered in this browser (on unless turned off). */
 const BEAT_SYNC_KEY = 'batidj.beatSync';
@@ -52,7 +53,8 @@ function download(name: string, type: string, content: string) {
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Revoked right away, the browser can lose the file name ("download"): give it time.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function App() {
@@ -92,6 +94,49 @@ export function App() {
     normalize,
   );
   const recorder = useRecorder(player.state.status, session ? session.spec.styles : [], addNotice);
+
+  // Saving and opening sessions: buttons here, and Archivo → Guardar/Abrir sesión in the desktop app.
+  const [fileError, setFileError] = useState<string | undefined>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const saveSession = () => {
+    if (!session) {
+      setFileError('No hay ninguna sesión que guardar: genera una primero.');
+      return;
+    }
+    setFileError(undefined);
+    const { spec, catalogs: sources, rawPool, plan, notes, vetoed } = session;
+    download(
+      sessionFileName(spec.styles),
+      'application/json',
+      serializeSession({ form, spec, catalogs: sources, rawPool, plan, notes, vetoed }),
+    );
+  };
+  const openSession = () => fileInput.current?.click();
+  const onSessionFile = async (file: File | undefined) => {
+    if (!file) return;
+    const result = parseSessionFile(await file.text());
+    if (!result.ok) {
+      setFileError(`No se pudo abrir «${file.name}»: ${result.error}`);
+      return;
+    }
+    setFileError(undefined);
+    const { form: savedForm, ...saved } = result.saved;
+    setForm(savedForm);
+    live.restore(saved);
+  };
+  const menuActions = useRef({ saveSession, openSession });
+  useEffect(() => {
+    menuActions.current = { saveSession, openSession };
+  });
+  useEffect(() => {
+    const onMenu = (event: Event) => {
+      const action = (event as CustomEvent<string>).detail;
+      if (action === 'save-session') menuActions.current.saveSession();
+      if (action === 'open-session') menuActions.current.openSession();
+    };
+    window.addEventListener('albumwall:menu', onMenu);
+    return () => window.removeEventListener('albumwall:menu', onMenu);
+  }, []);
   const timeline = useMemo(() => (session ? playbackTimeline(session.plan) : []), [session]);
   const started = player.state.status === 'playing' || player.state.status === 'paused';
   /** Last entry that has started; everything up to it stays when replanning. */
@@ -178,6 +223,18 @@ export function App() {
           {live.failure && (
             <Notices tone="warning" title="No se pudo completar" items={[live.failure]} />
           )}
+          {fileError && <Notices tone="warning" title="Sesión" items={[fileError]} />}
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            aria-hidden="true"
+            onChange={(e) => {
+              void onSessionFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
           {!session && !live.failure && (
             <div className="card empty">
               <h2>Tu sesión aparecerá aquí</h2>
@@ -185,6 +242,11 @@ export function App() {
                 Elige estilos, un rango de BPM o un plan por tramos y pulsa «Generar sesión».
                 AlbumWall-DJ buscará pistas, las ordenará para que el BPM siga la curva y las
                 mezclará como un DJ.
+              </p>
+              <p>
+                <button type="button" className="secondary" onClick={openSession}>
+                  Abrir sesión…
+                </button>
               </p>
             </div>
           )}
@@ -209,18 +271,11 @@ export function App() {
                         Recuperar quitadas
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() =>
-                        download(
-                          `batidj-${session.plan.seed}.json`,
-                          'application/json',
-                          JSON.stringify({ spec: session.spec, plan: session.plan }, null, 2),
-                        )
-                      }
-                    >
-                      Descargar JSON
+                    <button type="button" className="secondary" onClick={saveSession}>
+                      Guardar sesión
+                    </button>
+                    <button type="button" className="secondary" onClick={openSession}>
+                      Abrir sesión…
                     </button>
                     <button
                       type="button"
