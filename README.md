@@ -35,7 +35,13 @@ BATIDJ_MUSIC_DIR=~/Música pnpm start     # compila la web y la sirve en http://
 (`BATIDJ_MUSIC_DIR` es opcional: sin él solo se usa Audius.) Elige estilos, un rango de BPM o un plan por tramos,
 pulsa «Generar sesión» y luego «Reproducir». Las pistas se encadenan con fundidos (8 s por defecto, ajustable en
 «Ajustes avanzados»). En la gráfica o en la lista puedes pulsar una pista para empezar desde ella, y exportar la
-sesión en JSON o como lista M3U.
+sesión como lista M3U.
+
+**Guardar y abrir sesiones:** «Guardar sesión» guarda la sesión en un archivo `.json` (en la aplicación de escritorio
+también **Archivo → Guardar sesión…**, Ctrl+S) y «Abrir sesión…» la recupera tal cual (**Archivo → Abrir sesión…**,
+Ctrl+O): las mismas pistas en el mismo orden, los ajustes del formulario, las pistas quitadas y las candidatas para
+«Otra». Tus correcciones de BPM actuales se vuelven a aplicar. Si alguna pista ya no está (borrada de tu carpeta o
+retirada de Audius), cuando le toca se cambia por otra parecida y se avisa.
 
 **Estilos:** el campo empieza vacío. Al escribir sugiere estilos para el que estás escribiendo (el primero o
 cualquiera después de una coma), agrupados por familia: House, Disco y afines, Techno, Trance, Breaks y Electro, UK
@@ -118,7 +124,7 @@ más):
 
 En los dos:
 
-- Al abrirlo usa tu carpeta Música de Windows. Cámbiala en **Archivo → Elegir carpeta de música…**.
+- Al abrirlo usa tu carpeta Música de Windows. Cámbiala en **Archivo → Elegir carpeta de música…** (Ctrl+Mayús+O).
 - Los datos guardados son la carpeta elegida, las correcciones de BPM, los BPM calculados, las cachés y las
   preferencias de la interfaz. Para empezar de cero, borra su carpeta de datos.
 - No están firmados: Windows SmartScreen puede avisar la primera vez («Más información → Ejecutar de todas formas»).

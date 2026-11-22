@@ -141,6 +141,24 @@ export function useSession() {
       }));
     });
 
+  /**
+   * Brings back a saved session (see sessionFile.ts) as a new session, exactly as it was saved:
+   * same tracks in the same order, removed tracks and notes. The user's current BPM corrections
+   * are applied to its candidates again. Tracks whose audio is gone are replaced when they play.
+   */
+  const restore = (
+    saved: Pick<Session, 'spec' | 'catalogs' | 'rawPool' | 'plan' | 'notes' | 'vetoed'>,
+  ) => {
+    const pool = applyOverrides(saved.rawPool, overrides);
+    setFailure(undefined);
+    setSession((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      ...saved,
+      pool,
+      curve: sessionCurve(saved.spec, pool),
+    }));
+  };
+
   /** New spec (or sources) from the form, applied to what has not played yet. */
   const apply = (spec: SessionSpec, catalogs: Catalog[], keep: number) =>
     run('Aplicando cambios…', async () => {
@@ -292,6 +310,7 @@ export function useSession() {
     busy,
     failure,
     generate,
+    restore,
     apply,
     togglePin,
     veto,

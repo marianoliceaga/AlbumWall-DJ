@@ -42,6 +42,9 @@ describe('master recording', () => {
       'AlbumWall-DJ 2026-11-22 21-05 deep house, tech house.wav',
     );
     expect(recordingFileName(at)).toBe('AlbumWall-DJ 2026-11-22 21-05.wav');
+    expect(recordingFileName(at, ['reggaetón'])).toBe(
+      'AlbumWall-DJ 2026-11-22 21-05 reggaeton.wav',
+    );
     expect(recordingFileName(at, ['r&b/soul', 'a:b'])).toBe(
       'AlbumWall-DJ 2026-11-22 21-05 r&b soul, a b.wav',
     );

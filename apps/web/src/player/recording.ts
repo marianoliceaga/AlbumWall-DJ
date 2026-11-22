@@ -64,6 +64,10 @@ export function recordingFileName(startedAt: Date, styles: readonly string[] = [
   const label = styles
     .slice(0, 3)
     .join(', ')
+    // Plain ASCII: some browsers drop a download name with accents ("download").
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/[^\x20-\x7e]+/g, ' ')
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
