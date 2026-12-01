@@ -16,10 +16,13 @@ describe('style catalog', () => {
   it('groups the suggestions by family, the table first and «Otros» last', () => {
     expect(STYLE_SUGGESTIONS.map((g) => g.family)).toEqual([
       'House',
+      'Minimal',
       'Disco y afines',
       'Techno',
+      'Dark Techno',
       'Trance',
-      'Breaks y Electro',
+      'Breakbeats',
+      'Electro',
       'UK Bass y Club',
       'Drum & Bass',
       'Hard Dance',
@@ -27,8 +30,28 @@ describe('style catalog', () => {
       'Latino y urbano',
       'Afro y global',
       'Hip-hop y R&B',
+      'Tango Electrónico',
       OTHER_FAMILY,
     ]);
+  });
+
+  it('has a family for each genre of the music library', () => {
+    expect(styleFamily('House')).toBe('House');
+    expect(styleFamily('Tech House')).toBe('House');
+    expect(styleFamily('Minimal')).toBe('Minimal');
+    expect(styleFamily('Minimal Techno')).toBe('Minimal');
+    expect(styleFamily('Techno')).toBe('Techno');
+    expect(styleFamily('Detroit Techno')).toBe('Techno');
+    expect(styleFamily('Dark Techno')).toBe('Dark Techno');
+    expect(styleFamily('Industrial Techno')).toBe('Dark Techno');
+    expect(styleFamily('Breakbeats')).toBe('Breakbeats');
+    expect(styleFamily('Breaks')).toBe('Breakbeats');
+    expect(styleFamily('Electro')).toBe('Electro');
+    expect(styleFamily('Nu Rave')).toBe('Electro');
+    expect(styleFamily('Hip Hop')).toBe('Hip-hop y R&B');
+    expect(styleFamily('Tango Electronico')).toBe('Tango Electrónico');
+    expect(styleFamily('Electrotango')).toBe('Tango Electrónico');
+    expect(styleFamily('Tango')).toBe(OTHER_FAMILY);
   });
 
   it('lists every style once, whatever the spelling', () => {

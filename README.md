@@ -44,8 +44,9 @@ Ctrl+O): las mismas pistas en el mismo orden, los ajustes del formulario, las pi
 retirada de Audius), cuando le toca se cambia por otra parecida y se avisa.
 
 **Estilos:** el campo empieza vacío. Al escribir sugiere estilos para el que estás escribiendo (el primero o
-cualquiera después de una coma), agrupados por familia: House, Disco y afines, Techno, Trance, Breaks y Electro, UK
-Bass y Club, Drum & Bass, Hard Dance, EDM y Crossover, Latino y urbano, Afro y global, Hip-hop y R&B, y Otros. Con
+cualquiera después de una coma), agrupados por familia: House, Minimal, Disco y afines, Techno, Dark Techno, Trance,
+Breakbeats, Electro, UK Bass y Club, Drum & Bass, Hard Dance, EDM y Crossover, Latino y urbano, Afro y global, Hip-hop
+y R&B, Tango Electrónico y Otros. Con
 las flechas y Enter, o con un clic, se completa y queda listo para el siguiente. Cada estilo trae su rango de BPM
 típico (para corregir lecturas a mitad o al doble de tempo) y sus estilos vecinos (los que la tabla de referencia
 dice que enganchan con él), que se usan cuando no hay pistas suficientes de los elegidos.
