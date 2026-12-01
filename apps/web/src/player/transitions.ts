@@ -160,7 +160,15 @@ const SONGS = new Set([
 ]);
 
 /** Families of the style catalog whose styles count as four-on-the-floor, or as songs. */
-const DANCE_FAMILIES = new Set(['House', 'Disco y afines', 'Techno', 'Trance', 'Hard Dance']);
+const DANCE_FAMILIES = new Set([
+  'House',
+  'Minimal',
+  'Disco y afines',
+  'Techno',
+  'Dark Techno',
+  'Trance',
+  'Hard Dance',
+]);
 const SONG_FAMILIES = new Set(['Latino y urbano', 'Afro y global', 'Hip-hop y R&B']);
 
 function inFamily(styles: readonly string[], family: Set<string>): boolean {

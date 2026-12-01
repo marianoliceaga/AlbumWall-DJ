@@ -64,13 +64,6 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ],
     ["Funky House|Jackin' House", 122, 128, '124-128', { note: 'Groove alto' }],
     ['Lo-fi House|Outsider House', 115, 125, '124-128', { note: 'Alternativo' }],
-    [
-      'Minimal House|Deep Tech',
-      122,
-      126,
-      '124-128',
-      { note: 'Puente a Tech House', links: ['Tech House'] },
-    ],
     ['Tech House', 124, 128, '124-128', { note: 'El estilo más usado en pista' }],
     ['G-House', 122, 126, '124-128', { note: 'Influencia hip-hop' }],
     [
@@ -112,6 +105,18 @@ export const STYLE_ROWS: readonly StyleRow[] = [
       '~100-115',
       { note: 'Mezcla con Afrobeats y Afro House', links: ['Afrobeats', 'Afro House'] },
     ],
+    ['House', 118, 130, '124-128', { note: 'El género a secas' }],
+  ]),
+  ...rows('Minimal', [
+    ['Minimal', 120, 130, '124-128', { note: 'Seco y repetitivo' }],
+    [
+      'Minimal House|Deep Tech',
+      122,
+      126,
+      '124-128',
+      { note: 'Puente a Tech House', links: ['Tech House'] },
+    ],
+    ['Minimal Techno|Microhouse', 124, 130, '124-128'],
   ]),
   ...rows('Disco y afines', [
     ['Disco|Boogie', 110, 125, '124-128'],
@@ -120,7 +125,7 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ['Cosmic Disco|Space Disco', 110, 122, '124-128'],
     ['Dark Disco|Dark Italo', 118, 126, '124-128'],
     ['Hi-NRG', 120, 140, '124-128'],
-    ['Indie Dance|Nu Rave', 115, 125, '124-128'],
+    ['Indie Dance', 115, 125, '124-128'],
     ['Dance-Punk', 115, 130, '124-128'],
     ['Balearic', 100, 118, '~100-115'],
     ['Synthpop|Electropop', 110, 128, '124-128', { note: 'Bailable' }],
@@ -137,20 +142,11 @@ export const STYLE_ROWS: readonly StyleRow[] = [
         links: ['Progressive House', 'Melodic House & Techno'],
       },
     ],
-    ['Minimal Techno|Microhouse', 124, 130, '124-128'],
     ['Detroit Techno', 125, 135, '124-128'],
     ['Hypnotic Techno|Raw Techno|Deep Techno', 125, 135, '124-128', { note: 'Sets largos' }],
     ['Peak Time Techno|Driving Techno', 128, 135, '124-128'],
     ['Hardgroove', 135, 145, '~140', { note: 'Revival fuerte 2024-2026' }],
-    ['Industrial Techno', 130, 145, '~140'],
     ['Acid Techno', 130, 145, '~140'],
-    [
-      'EBM|Neo-EBM|Darkwave',
-      120,
-      135,
-      '124-128',
-      { note: 'Cruza con Industrial', links: ['Industrial Techno'] },
-    ],
     [
       'Rave Techno|Bouncy Techno',
       140,
@@ -161,6 +157,18 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ['Hard Techno', 145, 160, '~150-160'],
     ['Schranz', 150, 165, '~150-160'],
     ['Ghettotech|Detroit Electro', 140, 160, '~140'],
+    ['Techno', 125, 150, '124-128', { note: 'El género a secas' }],
+  ]),
+  ...rows('Dark Techno', [
+    ['Dark Techno', 128, 140, '~140', { note: 'Oscuro y pesado', links: ['Industrial Techno'] }],
+    ['Industrial Techno', 130, 145, '~140'],
+    [
+      'EBM|Neo-EBM|Darkwave',
+      120,
+      135,
+      '124-128',
+      { note: 'Cruza con Industrial', links: ['Industrial Techno'] },
+    ],
   ]),
   ...rows('Trance', [
     ['Progressive Trance', 128, 134, '124-128'],
@@ -174,17 +182,20 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ['Dark Psy|Forest Psy', 148, 165, '~150-160'],
     ['Hi-Tech Psy', 170, 200, '~174'],
   ]),
-  ...rows('Breaks y Electro', [
-    ['Breakbeat', 125, 140, '124-128'],
+  ...rows('Breakbeats', [
+    ['Breakbeat|Breakbeats|Breaks', 125, 140, '124-128'],
     ['Nu Skool Breaks', 130, 140, '~140'],
     ['Florida Breaks', 125, 135, '124-128'],
     ['Big Beat', 120, 140, '124-128'],
-    ['Electro|Miami Bass', 125, 135, '124-128'],
-    ['Electroclash', 120, 130, '124-128'],
-    ['Electro Funk', 110, 125, '~100-115'],
     ['Breakbeat Hardcore|Old-School Rave', 145, 165, '~150-160'],
     ['Glitch Hop', 105, 115, '~100-115'],
     ['Midtempo Bass', 100, 110, '~100-115'],
+  ]),
+  ...rows('Electro', [
+    ['Electro|Miami Bass', 125, 135, '124-128'],
+    ['Electroclash', 120, 130, '124-128'],
+    ['Nu Rave', 120, 135, '124-128'],
+    ['Electro Funk', 110, 125, '~100-115'],
   ]),
   ...rows('UK Bass y Club', [
     ['UK Funky', 128, 132, '124-128', { note: 'Puente desde el house', links: ['House'] }],
@@ -301,6 +312,15 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ['Memphis Rap', 60, 75, '~140', { perceivedBpm: [120, 150] }],
     ['R&B|Afro R&B', 90, 110, '~100-115'],
     ['Miami Bass', 125, 135, '124-128'],
+  ]),
+  ...rows('Tango Electrónico', [
+    [
+      'Tango Electrónico|Electrotango|Electronic Tango|Neotango',
+      100,
+      125,
+      '~100-115',
+      { note: 'Tango con bases electrónicas' },
+    ],
   ]),
 ];
 
