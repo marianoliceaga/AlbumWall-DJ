@@ -165,7 +165,6 @@ const DANCE_FAMILIES = new Set([
   'Minimal',
   'Disco y afines',
   'Techno',
-  'Dark Techno',
   'Trance',
   'Hard Dance',
 ]);

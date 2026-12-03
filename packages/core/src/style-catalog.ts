@@ -158,8 +158,6 @@ export const STYLE_ROWS: readonly StyleRow[] = [
     ['Schranz', 150, 165, '~150-160'],
     ['Ghettotech|Detroit Electro', 140, 160, '~140'],
     ['Techno', 125, 150, '124-128', { note: 'El género a secas' }],
-  ]),
-  ...rows('Dark Techno', [
     ['Dark Techno', 128, 140, '~140', { note: 'Oscuro y pesado', links: ['Industrial Techno'] }],
     ['Industrial Techno', 130, 145, '~140'],
     [

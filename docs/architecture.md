@@ -328,7 +328,7 @@ Forest» → «Forest Psy»). De ahí `styles.ts` saca:
   tempo percibido de un estilo a medio tiempo (70 en dubstep) se dobla a su rango (140).
 - Vecinos: los nombres de una misma fila entre sí, y los estilos que nombra su nota («Puente a…», «Engancha con…»,
   «Combina con…», «Mezcla con…»), además de los pares anteriores.
-- Transiciones: las familias House, Minimal, Disco y afines, Techno, Dark Techno, Trance y Hard Dance cuentan como
+- Transiciones: las familias House, Minimal, Disco y afines, Techno, Trance y Hard Dance cuentan como
   bombo a negras (cambio de
   bajos); Latino y urbano, Afro y global, y Hip-hop y R&B, como canciones (corte).
 
