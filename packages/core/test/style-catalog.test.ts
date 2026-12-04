@@ -19,7 +19,6 @@ describe('style catalog', () => {
       'Minimal',
       'Disco y afines',
       'Techno',
-      'Dark Techno',
       'Trance',
       'Breakbeats',
       'Electro',
@@ -42,8 +41,8 @@ describe('style catalog', () => {
     expect(styleFamily('Minimal Techno')).toBe('Minimal');
     expect(styleFamily('Techno')).toBe('Techno');
     expect(styleFamily('Detroit Techno')).toBe('Techno');
-    expect(styleFamily('Dark Techno')).toBe('Dark Techno');
-    expect(styleFamily('Industrial Techno')).toBe('Dark Techno');
+    expect(styleFamily('Dark Techno')).toBe('Techno');
+    expect(styleFamily('Industrial Techno')).toBe('Techno');
     expect(styleFamily('Breakbeats')).toBe('Breakbeats');
     expect(styleFamily('Breaks')).toBe('Breakbeats');
     expect(styleFamily('Electro')).toBe('Electro');
