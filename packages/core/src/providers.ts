@@ -13,6 +13,7 @@ export interface ProviderPolicy {
 export const PROVIDER_POLICIES: Record<ProviderId, ProviderPolicy> = {
   synthetic: { label: 'sintético', allowsOverlap: true },
   audius: { label: 'Audius', allowsOverlap: true },
+  archive: { label: 'Internet Archive', allowsOverlap: true },
   local: { label: 'archivos locales', allowsOverlap: true },
   spotify: { label: 'Spotify', allowsOverlap: false },
 };

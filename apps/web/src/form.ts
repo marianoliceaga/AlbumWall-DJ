@@ -18,6 +18,9 @@ export interface FormState {
   crossfade: string;
   seed: string;
   catalogs: Catalog[];
+  /** Plays only the chosen playlists of the music folder, instead of the other sources. */
+  playlistOnly: boolean;
+  playlists: string[];
 }
 
 export const DEFAULT_FORM: FormState = {
@@ -34,7 +37,20 @@ export const DEFAULT_FORM: FormState = {
   crossfade: '8s',
   seed: '',
   catalogs: ['audius'],
+  playlistOnly: false,
+  playlists: [],
 };
+
+/** Where the session's tracks come from: the chosen playlists live in the music folder. */
+export function sourcesOf(form: FormState): { catalogs: Catalog[]; playlists: string[] } {
+  return form.playlistOnly
+    ? { catalogs: ['local'], playlists: form.playlists }
+    : { catalogs: form.catalogs, playlists: [] };
+}
+
+export function hasSources(form: FormState): boolean {
+  return form.playlistOnly ? form.playlists.length > 0 : form.catalogs.length > 0;
+}
 
 /** The form as raw session options, plus problems the options parser cannot see. */
 export function toSessionInput(form: FormState): { input: SessionInput; errors: SpecError[] } {

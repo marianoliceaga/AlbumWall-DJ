@@ -1,3 +1,4 @@
+import type { Phrase, PhraseKind } from '@batidj/analysis';
 import { normalizeStyle, styleFamily } from '@batidj/core';
 import { alignedStart, gridCovers, type BeatGrid, type BeatMatch } from './beats';
 
@@ -69,16 +70,20 @@ export interface TransitionContext {
     end: number;
     grid?: BeatGrid | undefined;
     styles: readonly string[];
+    phrases?: readonly Phrase[] | undefined;
   };
   in: {
     /** First audible point. */
     start: number;
     /** First point at full level, when known. */
     loud?: number | undefined;
+    /** Its first drop (first full kick after a build-up), when known. */
+    drop?: number | undefined;
     /** End of its playable part. */
     end: number;
     grid?: BeatGrid | undefined;
     styles: readonly string[];
+    phrases?: readonly Phrase[] | undefined;
   };
   /** How the incoming track lines up with the outgoing one, when their tempos can be matched. */
   match?: BeatMatch | undefined;
@@ -100,6 +105,12 @@ const FADE_ENTRY = 0.75;
 const CENTER = Math.SQRT1_2;
 /** A beatmix may take at most this share of the incoming track. */
 const MAX_IN_SHARE = 0.5;
+
+/** Most of the outgoing track's end given up to leave on a phrase: beatmixes, and cuts and fades. */
+const MAX_EARLY_SEC = 45;
+const MAX_EARLY_SWITCH_SEC = 20;
+/** Music a drop into the next track has to leave after its landing point. */
+const DROP_ROOM_SEC = 60;
 
 /** Genres built on a steady four-on-the-floor kick, where swapping basslines is the go-to mix. */
 const FOUR_ON_THE_FLOOR = new Set([
@@ -124,6 +135,11 @@ const FOUR_ON_THE_FLOOR = new Set([
   'electro',
   'electronic',
   'hardstyle',
+  'synth pop',
+  'electropop',
+  'ebm',
+  'neo ebm',
+  'darkwave',
 ]);
 
 /** Genres of songs (verses, choruses, short intros) that take cuts well. */
@@ -168,7 +184,22 @@ const DANCE_FAMILIES = new Set([
   'Trance',
   'Hard Dance',
 ]);
-const SONG_FAMILIES = new Set(['Latino y urbano', 'Afro y global', 'Hip-hop y R&B']);
+const SONG_FAMILIES = new Set([
+  'Latino y urbano',
+  'Afro y global',
+  'Hip-hop y R&B',
+  'Pop',
+  'Rock',
+  'Punk, Emo y Post-punk',
+  'Metal',
+  'Soul y Funk',
+  'Folk y Country',
+  'Cumbia y Cuarteto',
+  'Tropical y Caribe',
+  'Regional mexicano',
+  'Brasil',
+  'Reggae y Ska',
+]);
 
 function inFamily(styles: readonly string[], family: Set<string>): boolean {
   const families = family === FOUR_ON_THE_FLOOR ? DANCE_FAMILIES : SONG_FAMILIES;
@@ -204,6 +235,10 @@ export function firstAt(script: Script): number {
 /**
  * The best transition that still fits in what is left of the outgoing track. The fade always
  * does: when even the planned fade no longer fits (a late decision), it is shortened.
+ *
+ * With the phrases of the tracks known, beatmixes put their change (the bass swap, or the point
+ * where the outgoing track starts to leave) on the start of a phrase of both, and cuts and fades
+ * change tracks at the start of a phrase of the outgoing one.
  */
 export function planTransition(ctx: TransitionContext): Script {
   for (const kind of preferredTransitions(ctx)) {
@@ -234,11 +269,27 @@ export function buildScript(kind: TransitionKind, ctx: TransitionContext): Scrip
 /** Fade (#1): a bold drop then a slow fade; the next track starts at full volume near the end. */
 function fade(ctx: TransitionContext, fadeSec: number): Script {
   const { out } = ctx;
+  const change = lastPhraseStart(ctx, (1 - FADE_ENTRY) * fadeSec);
+  if (change !== undefined) {
+    const from = change - FADE_ENTRY * fadeSec * out.rate;
+    const script = fadeAt(ctx, fadeSec, from, change, from + fadeSec * out.rate);
+    if (firstAt(script) >= out.position) return script;
+  }
   const grid = usable(out.grid, out.end);
   const endAt = grid ? beatAtOrBefore(grid, out.end) : out.end;
   const fadeStart = endAt - fadeSec * out.rate;
   let at = fadeStart + FADE_ENTRY * fadeSec * out.rate;
   if (grid) at = Math.min(endAt, Math.max(fadeStart, nearestBeat(grid, at)));
+  return fadeAt(ctx, fadeSec, fadeStart, at, endAt);
+}
+
+function fadeAt(
+  ctx: TransitionContext,
+  fadeSec: number,
+  fadeStart: number,
+  at: number,
+  endAt: number,
+): Script {
   return {
     kind: 'fade',
     ...comeIn(ctx, at, entryPoint(ctx, false)),
@@ -250,10 +301,33 @@ function fade(ctx: TransitionContext, fadeSec: number): Script {
   };
 }
 
-/** Cut (#2): an instant switch on the last beat before the outgoing track starts to fade. */
+/**
+ * The last phrase of the outgoing track that starts late enough to leave there, on its nearest
+ * beat. `tailSec`: what still has to sound after it.
+ */
+function lastPhraseStart(ctx: TransitionContext, tailSec: number): number | undefined {
+  const { out } = ctx;
+  for (const { startSec } of [...(out.phrases ?? [])].reverse()) {
+    if (startSec <= 0 || out.end - startSec > MAX_EARLY_SWITCH_SEC * out.rate) return undefined;
+    const grid = usable(out.grid, startSec);
+    const at = grid ? nearestBeat(grid, startSec) : startSec;
+    if (at + tailSec * out.rate <= out.end) return at;
+  }
+  return undefined;
+}
+
+/**
+ * Cut (#2): an instant switch at the start of the outgoing track's last phrase, or on the last beat
+ * before it starts to fade.
+ */
 function cut(ctx: TransitionContext): Script | undefined {
   const grid = usable(ctx.out.grid, ctx.out.end);
   if (!grid) return undefined;
+  const change = lastPhraseStart(ctx, 0);
+  if (change !== undefined) {
+    const script = switchAt(ctx, 'cut', change);
+    if (firstAt(script) >= ctx.out.position) return script;
+  }
   return switchAt(ctx, 'cut', beatAtOrBefore(grid, ctx.out.end));
 }
 
@@ -270,27 +344,165 @@ function switchAt(ctx: TransitionContext, kind: 'cut', at: number): Script {
 }
 
 /**
- * Single phrase beatmix (#3) and bassline swap (#4), counted in beats back from the outgoing
- * track's last loud beat. Phrase: 4 silent bars to lock on, 8 bars together, 1 bar to mix out.
- * Bassline swap: 4 silent bars, 8 bars with the incoming bass removed, swap, then 8 bars where the
- * outgoing track, without bass, fades out (its last 4 bars).
+ * Where a beatmix goes, in beats of the outgoing grid: silent for `lead`, both tracks heard for
+ * `pre`, the change (the bass swap, or the start of the phrase mix's way out), and `post` until the
+ * outgoing track is gone.
+ */
+interface Placement {
+  change: number;
+  lead: number;
+  pre: number;
+  post: number;
+  /** Incoming position when it starts, silent. */
+  inStart: number;
+}
+
+/** A place to change tracks: where a phrase starts, or 8 bars (or 16, 24…) into one, in beats. */
+interface Anchor {
+  beat: number;
+  cost: number;
+}
+
+/** Costs in points: what one thing is worth against another when placing a beatmix. */
+const INSIDE_PHRASE_COST = 2;
+const NO_PHRASE_COST = 4;
+/** Each second of either track that is not heard. */
+const LOST_SECOND_COST = 0.05;
+/** Each part of the mix cut by half. */
+const HALF_OVERLAP_COST = 0.5;
+const PHRASE_BEATS = 32;
+/** Best phrases to leave the outgoing track at, and to bring the incoming one's bass in at. */
+const OUT_COST = (kind: PhraseKind) => (kind === 'outro' ? 0 : kind === 'break' ? 0.3 : 0.6);
+const IN_COST = (kind: PhraseKind) => (kind === 'groove' || kind === 'drop' ? 0 : 0.5);
+
+function anchorsOf(
+  phrases: readonly Phrase[] | undefined,
+  from: number,
+  to: number,
+  beatAt: (sec: number) => number,
+  kindCost: (kind: PhraseKind) => number,
+): Anchor[] {
+  const anchors: Anchor[] = [];
+  phrases?.forEach(({ startSec, kind }, i) => {
+    const end = phrases[i + 1]?.startSec ?? to;
+    if (end < from || startSec > to) return;
+    const first = Math.round(beatAt(startSec));
+    const last = beatAt(Math.min(end, to));
+    const cost = kindCost(kind);
+    anchors.push({ beat: first, cost });
+    // Not closer than four bars to the next phrase, which is the better place.
+    for (let beat = first + PHRASE_BEATS; beat <= last - PHRASE_BEATS / 2; beat += PHRASE_BEATS)
+      anchors.push({ beat, cost: cost + INSIDE_PHRASE_COST });
+  });
+  return anchors;
+}
+
+/**
+ * Single phrase beatmix (#3) and bassline swap (#4). Phrase: 4 silent bars to lock on, 8 bars
+ * together, 1 bar to mix out. Bassline swap: 4 silent bars, 8 bars with the incoming bass removed,
+ * swap, then 8 bars where the outgoing track, without bass, fades out (its last 4 bars).
+ *
+ * Without phrases it ends on the outgoing track's last loud beat and brings the incoming one in
+ * from its start. With them, every pair of places is tried, also with a part of the mix cut by half
+ * when an intro or an outro is short, and the cheapest wins: on a phrase of both tracks, with little
+ * of either lost.
  */
 function beatmix(ctx: TransitionContext, kind: 'phrase' | 'bass-swap'): Script | undefined {
   const { out, match } = ctx;
+  const incoming = ctx.in;
   const grid = usable(out.grid, out.end);
-  if (!match || !grid || !ctx.in.grid) return undefined;
+  if (!match || !grid || !incoming.grid) return undefined;
   const p = period(grid);
-  const beat = p / out.rate;
-  const x = beatAtOrBefore(grid, out.end);
   const swap = kind === 'bass-swap';
-  const beginAt = x - (swap ? 80 : 52) * p;
-  const audibleAt = x - (swap ? 64 : 36) * p;
-  const mixOut = x - (swap ? 16 : 4) * p;
-  if (!gridCovers(grid, beginAt)) return undefined;
-  const inStart = alignedStart(grid, beginAt, match, ctx.in.start);
-  const inLength = ((x - beginAt) / out.rate) * match.rate;
-  if (!gridCovers(ctx.in.grid, inStart)) return undefined;
-  if (inStart + inLength > ctx.in.start + (ctx.in.end - ctx.in.start) * MAX_IN_SHARE)
+  const fullPost = swap ? 32 : 4;
+  const outBeat = (sec: number) => (sec - grid.beatSec) / p;
+  const outTime = (beat: number) => grid.beatSec + beat * p;
+  const inBeat = (sec: number) => (sec - match.anchorSec) / match.periodSec;
+  const inTime = (beat: number) => match.anchorSec + beat * match.periodSec;
+  const lastBeat = Math.floor(outBeat(out.end) + 1e-6);
+
+  const plainAt = (change: number, post: number): Placement => ({
+    change,
+    lead: 16,
+    pre: 32,
+    post,
+    inStart: alignedStart(grid, outTime(change - 48), match, incoming.start),
+  });
+  const plain = beatmixAt(ctx, kind, plainAt(lastBeat - fullPost, fullPost));
+
+  const outAnchors = anchorsOf(
+    out.phrases,
+    out.end - (MAX_EARLY_SEC + 30) * out.rate,
+    out.end,
+    outBeat,
+    OUT_COST,
+  );
+  const inAnchors = anchorsOf(
+    incoming.phrases,
+    incoming.start,
+    incoming.start + (incoming.end - incoming.start) * MAX_IN_SHARE,
+    inBeat,
+    IN_COST,
+  );
+  if (outAnchors.length === 0 && inAnchors.length === 0) return plain;
+
+  let best: { script: Script; cost: number } | undefined;
+  const consider = (place: Placement, placeCost: number) => {
+    const script = beatmixAt(ctx, kind, place);
+    if (!script || script.beginAt < out.position) return;
+    const inAudible = place.inStart + ((script.audibleAt - script.beginAt) / out.rate) * match.rate;
+    const lost =
+      Math.max(0, (out.end - script.endAt) / out.rate) + Math.max(0, inAudible - incoming.start);
+    const cost =
+      placeCost +
+      LOST_SECOND_COST * lost +
+      HALF_OVERLAP_COST * (Math.log2(32 / place.pre) + Math.log2(fullPost / place.post));
+    if (!best || cost < best.cost - 1e-9) best = { script, cost };
+  };
+
+  for (const post of swap ? [32, 16] : [4]) {
+    const changes: Anchor[] = [{ beat: lastBeat - post, cost: NO_PHRASE_COST }];
+    for (const anchor of outAnchors) {
+      const end = outTime(anchor.beat + post);
+      if (end <= out.end + 2 * p && out.end - end <= MAX_EARLY_SEC * out.rate) changes.push(anchor);
+    }
+    for (const change of changes) {
+      consider(plainAt(change.beat, post), change.cost + NO_PHRASE_COST);
+      for (const anchor of inAnchors) {
+        for (const pre of swap ? [32, 16] : [32, 16, 8]) {
+          // The silent lead may play the silence before the track, not before the file.
+          if (inTime(anchor.beat - pre + 0.5) < incoming.start) continue;
+          const lead = [16, 8, 4].find((beats) => inTime(anchor.beat - pre - beats) >= 0);
+          if (lead === undefined) continue;
+          const inStart = inTime(anchor.beat - pre - lead);
+          consider({ change: change.beat, lead, pre, post, inStart }, change.cost + anchor.cost);
+        }
+      }
+    }
+  }
+  return best?.script ?? plain;
+}
+
+/** Undefined when the grids do not reach, or it takes too much of the incoming track. */
+function beatmixAt(
+  ctx: TransitionContext,
+  kind: 'phrase' | 'bass-swap',
+  place: Placement,
+): Script | undefined {
+  const { out, match } = ctx;
+  if (!match || !out.grid || !ctx.in.grid) return undefined;
+  const p = period(out.grid);
+  const { beatSec } = out.grid;
+  const beat = p / out.rate;
+  const swap = kind === 'bass-swap';
+  const changeAt = beatSec + place.change * p;
+  const audibleAt = changeAt - place.pre * p;
+  const beginAt = audibleAt - place.lead * p;
+  const endAt = changeAt + place.post * p;
+  const mixOut = swap ? changeAt + (place.post / 2) * p : changeAt;
+  if (!gridCovers(out.grid, beginAt) || !gridCovers(ctx.in.grid, place.inStart)) return undefined;
+  const inLength = ((endAt - beginAt) / out.rate) * match.rate;
+  if (place.inStart + inLength > ctx.in.start + (ctx.in.end - ctx.in.start) * MAX_IN_SHARE)
     return undefined;
   const bringIn = (swap ? 4 : 1) * beat;
   const steps: Step[] = [
@@ -298,13 +510,12 @@ function beatmix(ctx: TransitionContext, kind: 'phrase' | 'bass-swap'): Script |
     { at: audibleAt, deck: 'in', gain: { to: CENTER, sec: bringIn, curve: 'linear' } },
   ];
   if (swap) {
-    const swapAt = x - 32 * p;
     steps.push(
-      { at: swapAt, deck: 'out', lowCut: true },
-      { at: swapAt, deck: 'in', lowCut: false },
+      { at: changeAt, deck: 'out', lowCut: true },
+      { at: changeAt, deck: 'in', lowCut: false },
     );
   }
-  const outSec = (x - mixOut) / out.rate;
+  const outSec = (endAt - mixOut) / out.rate;
   steps.push(
     { at: mixOut, deck: 'out', gain: { to: 0, sec: outSec, curve: 'linear' } },
     { at: mixOut, deck: 'in', gain: { to: 1, sec: outSec, curve: 'linear' } },
@@ -312,11 +523,11 @@ function beatmix(ctx: TransitionContext, kind: 'phrase' | 'bass-swap'): Script |
   return {
     kind,
     beginAt,
-    inStart,
+    inStart: place.inStart,
     inRate: match.rate,
     inLowCut: swap,
     audibleAt,
-    endAt: x,
+    endAt,
     matched: true,
     steps,
   };
@@ -430,11 +641,16 @@ function buildUp(t: DropTiming, rate: number): Step[] {
   ];
 }
 
-/** Drop into the next track: it lands at full volume and at its own tempo, where it gets loud. */
+/**
+ * Drop into the next track: it lands at full volume and at its own tempo, on its first drop or,
+ * without one, where it gets loud.
+ */
 export function dropScript(ctx: TransitionContext, t: DropTiming): Script {
+  const { drop, start, end } = ctx.in;
+  const onDrop = drop !== undefined && drop >= start && drop + DROP_ROOM_SEC <= end;
   return {
     kind: 'drop',
-    ...comeIn(ctx, t.dropAt, entryPoint(ctx, true)),
+    ...comeIn(ctx, t.dropAt, onDrop ? drop : entryPoint(ctx, true)),
     endAt: t.dropAt,
     steps: sortSteps([
       ...buildUp(t, ctx.out.rate),

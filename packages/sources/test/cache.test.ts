@@ -31,6 +31,18 @@ describe('caches', () => {
     expect(reopened.get('keep')).toEqual({ x: 1 });
   });
 
+  it('survives several saves at once, with nothing lost', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'batidj-cache-')), 'cache.json');
+    const cache = await JsonFileCache.open(path);
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) => {
+        cache.set(`k${i}`, 'x'.repeat(10_000));
+        return cache.flush();
+      }),
+    );
+    expect(Object.keys(JSON.parse(await readFile(path, 'utf8')))).toHaveLength(10);
+  });
+
   it('starts empty when the file is missing or corrupt', async () => {
     const cache = await JsonFileCache.open(join(tmpdir(), 'batidj-nope', 'missing.json'));
     expect(cache.get('x')).toBeUndefined();

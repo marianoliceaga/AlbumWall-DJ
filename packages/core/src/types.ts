@@ -34,6 +34,11 @@ export interface SessionSpec {
    */
   crossfadeSec: number;
   seed: number;
+  /**
+   * Playlist session: the tracks that are not `fallback` come from the chosen playlists. They are
+   * not held to `bpmRange` (the curve still applies), and without a BPM the curve follows them.
+   */
+  playlist?: boolean;
 }
 
 /** Acceptable BPM band at a given instant, with the preferred value inside it. */
@@ -61,7 +66,7 @@ export type BpmSource =
   'manual' | 'audius' | 'tags' | 'getsongbpm' | 'deezer' | 'analysis' | 'synthetic';
 
 /** Where a track comes from; decides how it is played (see providers.ts). */
-export type ProviderId = 'synthetic' | 'audius' | 'local' | 'spotify';
+export type ProviderId = 'synthetic' | 'audius' | 'archive' | 'local' | 'spotify';
 
 export interface BpmInfo {
   bpm: number;
@@ -90,6 +95,12 @@ export interface CandidateTrack {
   streamUrl?: string;
   /** Styles of the searches that found this track, plus its own genre tags. */
   styles: string[];
+  /** The source says nothing about its genre: a style filter must not leave it out. */
+  genreUnknown?: boolean;
+  /** A stand-in from outside the chosen playlists: planned only when no playlist track fits. */
+  fallback?: boolean;
+  /** Licence to show with the track ("CC BY 4.0"), when the source gives one. */
+  license?: string;
   bpm?: BpmInfo;
 }
 

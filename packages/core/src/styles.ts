@@ -188,6 +188,82 @@ export function styleFamily(style: string): string | undefined {
 }
 
 /**
+ * Key words for genres the catalog does not spell out, checked in this order (the first one found
+ * wins): some words only decide after more specific ones ("dark techno" before "minimal").
+ */
+const FAMILY_KEYWORDS: readonly (readonly [family: string, words: string])[] = [
+  ['Tango Electrónico', 'electrotango|neotango|electro tango|tango electronico|electronic tango'],
+  ['Metal', 'metal|metalcore|deathcore|djent|grindcore'],
+  ['Punk, Emo y Post-punk', 'punk|emo|screamo|post hardcore|new wave|goth'],
+  ['Drum & Bass', 'drum and bass|jungle|neurofunk|liquid funk'],
+  ['UK Bass y Club', 'dubstep|garage|grime|bassline|uk funky'],
+  ['Hard Dance', 'hardstyle|hardcore|gabber|hard house|jumpstyle'],
+  ['Trance', 'trance|psytrance|psy|goa'],
+  ['Cumbia y Cuarteto', 'cumbia|cuarteto|chicha'],
+  [
+    'Latino y urbano',
+    'reggaeton|perreo|dembow|guaracha|rkt|trap latino|baile funk|funk carioca|urbano|latin|latino',
+  ],
+  [
+    'Tropical y Caribe',
+    'salsa|bachata|merengue|son cubano|mambo|bolero|timba|vallenato|champeta|tropical',
+  ],
+  [
+    'Regional mexicano',
+    'ranchera|norteno|banda|corridos|corrido|sierreno|mariachi|regional mexicano|grupero',
+  ],
+  ['Folklore y Tango', 'tango|milonga|chamame|chacarera|zamba|folklore|trova'],
+  ['Brasil', 'samba|bossa nova|mpb|pagode|forro|sertanejo|axe|brazilian'],
+  [
+    'Synth y Dark Wave',
+    'synthwave|darkwave|coldwave|ebm|vaporwave|retrowave|outrun|darksynth|witch house',
+  ],
+  ['Techno', 'dark techno|industrial'],
+  ['Minimal', 'minimal|microhouse'],
+  ['Techno', 'techno'],
+  ['House', 'house'],
+  ['Disco y afines', 'disco|italo|indie dance|boogie'],
+  ['Breakbeats', 'breakbeat|breakbeats|breaks|big beat'],
+  ['Electro', 'electro|electroclash|nu rave'],
+  ['EDM y Crossover', 'edm|big room|future bass|eurodance|moombahton|phonk'],
+  [
+    'Ambient y Downtempo',
+    'ambient|downtempo|chillout|chill out|trip hop|lounge|new age|lo fi beats',
+  ],
+  ['IDM y Experimental', 'idm|glitch|experimental|noise|avant garde|chiptune'],
+  ['Reggae y Ska', 'reggae|ska|dub|rocksteady|ragga'],
+  [
+    'Afro y global',
+    'afrobeats|afrobeat|afro|amapiano|dancehall|kizomba|zouk|soca|kuduro|highlife|world',
+  ],
+  ['Hip-hop y R&B', 'hip hop|rap|trap|drill|r and b|rnb'],
+  ['Soul y Funk', 'soul|funk|gospel|motown'],
+  ['Jazz y Blues', 'jazz|blues|swing|bebop'],
+  ['Folk y Country', 'folk|country|bluegrass|americana|singer songwriter'],
+  ['Rock', 'rock|grunge|shoegaze|britpop|alternative|indie'],
+  ['Pop', 'pop|synth pop|electropop|dance pop|k pop|j pop'],
+  ['EDM y Crossover', 'dance'],
+];
+
+/**
+ * Family of a genre as tags and folders write it ("Hip-Hop/Rap", "Electronic; Deep House",
+ * "Peak Time Techno 2024"): a style of the catalog in any part of the text, else key words.
+ * Undefined when neither places it ("Electronic", "Varios").
+ */
+export function genreFamily(genre: string): string | undefined {
+  const parts = [genre, ...genre.split(/[,;/|]/)].map(normalizeStyle).filter(Boolean);
+  for (const part of parts) {
+    const family = FAMILY_OF.get(part);
+    if (family && family !== OTHER_FAMILY) return family;
+  }
+  for (const part of parts) {
+    for (const [family, words] of FAMILY_KEYWORDS)
+      if (words.split('|').some((word) => ` ${part} `.includes(` ${word} `))) return family;
+  }
+  return undefined;
+}
+
+/**
  * Settles ×2/×½ BPM detection errors: if the value falls outside every given style's typical range
  * but its double or half falls inside one, returns that. Unknown styles leave the value as is.
  */

@@ -20,6 +20,10 @@ export interface CostWeights {
   trim: number;
   /** Seeded jitter so that different seeds give different sessions. */
   noise: number;
+  /** A stand-in from outside the chosen playlists instead of a playlist track. */
+  fallback: number;
+  /** A playlist track of an artist heard a short while ago (other tracks may not repeat). */
+  artist: number;
 }
 
 export const DEFAULT_WEIGHTS: CostWeights = {
@@ -32,6 +36,8 @@ export const DEFAULT_WEIGHTS: CostWeights = {
   boundary: 4,
   trim: 0.2,
   noise: 0.05,
+  fallback: 10,
+  artist: 3,
 };
 
 /** Boundary accuracy targets from PROMPT.md: ±90 s without trimming, ±10 s with it. */

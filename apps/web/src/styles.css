@@ -242,6 +242,12 @@ summary:focus-visible {
   font-size: 0.92rem;
 }
 
+.playlists {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-left: 24px;
+}
+
 .segmented {
   display: inline-flex;
   border: 1px solid var(--axis);

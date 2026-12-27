@@ -46,7 +46,7 @@ export const EXIT_UNAVAILABLE = 2;
 const SYNTHETIC_CATALOG_SEED = 1;
 
 export const DEFAULT_CATALOG = 'audius';
-const CATALOGS = ['audius', 'local', 'synthetic', 'spotify'] as const;
+const CATALOGS = ['audius', 'archive', 'local', 'synthetic', 'spotify'] as const;
 type Catalog = (typeof CATALOGS)[number];
 
 function sourceText(input: SessionInput, error: SpecError): string | undefined {
@@ -144,7 +144,7 @@ function parseCatalogs(text: string, io: CliIo): Catalog[] | number {
   const unknown = names.filter((n) => !(CATALOGS as readonly string[]).includes(n));
   if (names.length === 0 || unknown.length > 0) {
     io.err(
-      `--catalog: origen desconocido «${unknown.join(', ') || text}»; usa audius, local o synthetic (se pueden combinar: audius,local).\n`,
+      `--catalog: origen desconocido «${unknown.join(', ') || text}»; usa audius, archive, local o synthetic (se pueden combinar: audius,local).\n`,
     );
     return EXIT_BAD_INPUT;
   }
@@ -172,6 +172,8 @@ async function loadPool(
       tracks.push(...generateSyntheticCatalog({ seed: SYNTHETIC_CATALOG_SEED }));
     } else if (catalog === 'audius') {
       providers.push(await io.sources.audius({ useCache }));
+    } else if (catalog === 'archive') {
+      providers.push(await io.sources.archive({ useCache }));
     } else if (catalog === 'local') {
       const dir = options.musicDir ?? io.env.BATIDJ_MUSIC_DIR;
       if (!dir) {
@@ -190,7 +192,9 @@ async function loadPool(
   } catch (error) {
     if (error instanceof HttpError) {
       const detail = error.status === 0 ? 'sin conexión' : `HTTP ${error.status}`;
-      io.err(`No se pudo consultar Audius (${detail}). Prueba más tarde o usa --catalog local.\n`);
+      io.err(
+        `No se pudo consultar ${error.url.includes('archive.org') ? 'Internet Archive' : 'Audius'} (${detail}). Prueba más tarde o usa --catalog local.\n`,
+      );
       return EXIT_UNAVAILABLE;
     }
     if (error instanceof Error && error.message.startsWith('No se puede leer la carpeta')) {

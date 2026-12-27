@@ -74,6 +74,8 @@ export function usePlayer(
 
   const ready = (): MixPlayer | undefined => {
     if (!plan) return undefined;
+    // The worker itself only starts with the first analysis.
+    const analyzer = workerAnalyzer();
     playerRef.current ??= new MixPlayer(
       createWebAudioDeck,
       intervalTicker,
@@ -84,7 +86,7 @@ export function usePlayer(
         });
         if (state.notice) noticeRef.current(state.notice);
       },
-      new AnalyzingBeatSource(decodeForAnalysis, workerAnalyzer()),
+      new AnalyzingBeatSource(decodeForAnalysis, analyzer.window, analyzer.structure),
       createWebAudioEffects(),
     );
     playerRef.current.setBeatSync(beatSync);

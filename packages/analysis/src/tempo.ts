@@ -3,7 +3,7 @@ import type { OnsetEnvelope } from './onset';
 export interface TempoOptions {
   minBpm?: number;
   maxBpm?: number;
-  /** Centre of the tempo preference (log-normal, one octave wide): breaks ×2/×½ ties. */
+  /** Centre of the tempo preference (log-normal, about an octave wide): breaks ×2/×½ ties. */
   preferredBpm?: number;
 }
 
@@ -23,13 +23,6 @@ function at(values: Float64Array, x: number): number {
   const a = values[i] ?? 0;
   const b = values[i + 1] ?? 0;
   return a + (b - a) * f;
-}
-
-function autocorrelation(values: Float64Array, lag: number): number {
-  let sum = 0;
-  for (let i = 0; i + lag < values.length; i++)
-    sum += (values[i] as number) * (values[i + lag] as number);
-  return sum / Math.max(1, values.length - lag);
 }
 
 /** Mean onset strength at each phase (step 0.5 frames) of a beat period given in frames. */
@@ -57,66 +50,96 @@ function best(scores: Float64Array): { index: number; score: number; mean: numbe
   return { index, score: scores[index] ?? 0, mean: total / Math.max(1, scores.length) };
 }
 
-/** BPM on a grid from `from` to `to` whose comb gives the strongest beats. */
-function refine(
-  values: Float64Array,
-  fps: number,
-  from: number,
-  to: number,
-  step: number,
-): { bpm: number; score: number } {
-  let result = { bpm: from, score: -1 };
-  for (let bpm = from; bpm <= to + 1e-9; bpm += step) {
-    const { score } = best(combScores(values, (60 * fps) / bpm));
-    if (score > result.score) result = { bpm, score };
+/** Spreads each attack over its neighbouring frames, so that fractional periods are measured well. */
+function smooth(values: Float64Array): Float64Array {
+  const kernel = [1, Math.exp(-0.5), Math.exp(-2), Math.exp(-4.5)];
+  const total =
+    2 * (kernel[1] as number) + 2 * (kernel[2] as number) + 2 * (kernel[3] as number) + 1;
+  return values.map((v, i) => {
+    let sum = v;
+    for (let k = 1; k < kernel.length; k++)
+      sum += (kernel[k] as number) * ((values[i - k] ?? 0) + (values[i + k] ?? 0));
+    return sum / total;
+  });
+}
+
+/** Strength of one frequency in the envelope (Goertzel), exact also for fractional periods. */
+function strengthAt(values: Float64Array, fps: number, hz: number): number {
+  const coeff = 2 * Math.cos((2 * Math.PI * hz) / fps);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = 0; i < values.length; i++) {
+    const s = (values[i] as number) + coeff * s1 - s2;
+    s2 = s1;
+    s1 = s;
   }
-  return result;
+  return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) / values.length;
 }
 
 /**
- * Tempo and beat phase from an onset envelope: autocorrelation (with a harmonic term and a soft
- * preference around 120 BPM) finds the beat period, then a comb over a fine BPM grid refines it
- * and finds where the beats fall. Returns undefined for silence or no periodicity.
+ * How much the attacks repeat at a tempo: a beat puts energy at its frequency and its multiples,
+ * and summing these (weighted 1/k) makes the true tempo beat its half and its double.
+ */
+function periodicity(values: Float64Array, fps: number, bpm: number): number {
+  let sum = 0;
+  for (let k = 1; k <= 4; k++) sum += strengthAt(values, fps, (bpm / 60) * k) / k;
+  return sum;
+}
+
+/**
+ * Steps of the search for the tempo region (finer the longer the audio, whose peak is sharper) and
+ * for its exact value, in BPM.
+ */
+const MAX_COARSE_STEP = 0.1;
+const COARSE_STEP_SEC = 20;
+const FINE_STEP = 0.02;
+const FINE_REACH = 0.6;
+/** Most music made with a computer has a whole-number tempo: closer than this, it is that one. */
+const SNAP_BPM = 0.03;
+
+/**
+ * Tempo and beat phase from an onset envelope: the periodicity of the attacks at every tempo (with
+ * a soft preference around `preferredBpm`) picks the region, periodicity alone the exact value, and
+ * a comb finds where the beats fall. Returns undefined for silence or no periodicity.
  */
 export function estimateTempo(
   env: OnsetEnvelope,
   options: TempoOptions = {},
 ): TempoResult | undefined {
-  const { minBpm = 60, maxBpm = 200, preferredBpm = 120 } = options;
+  const { minBpm = 70, maxBpm = 180, preferredBpm = 120 } = options;
   const { values, fps } = env;
   if (values.length < fps * 4 || !values.some((v) => v > 0)) return undefined;
 
-  const minLag = Math.max(1, Math.floor((60 * fps) / maxBpm));
-  const maxLag = Math.min(Math.floor(values.length / 2), Math.ceil((60 * fps) / minBpm));
-  const acf = new Float64Array(2 * maxLag + 2);
-  for (let lag = minLag; lag <= Math.min(2 * maxLag + 1, values.length - 1); lag++)
-    acf[lag] = autocorrelation(values, lag);
-
-  let bestLag = 0;
-  let bestScore = 0;
-  const scores = new Float64Array(maxLag + 2);
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    const bpm = (60 * fps) / lag;
-    const prior = Math.exp(-0.5 * Math.log2(bpm / preferredBpm) ** 2);
-    const score = prior * ((acf[lag] as number) + 0.5 * at(acf, 2 * lag));
-    scores[lag] = score;
-    if (score > bestScore) {
-      bestScore = score;
-      bestLag = lag;
+  const smoothed = smooth(values);
+  const step = Math.min(MAX_COARSE_STEP, (COARSE_STEP_SEC * fps) / values.length);
+  let region = 0;
+  let regionScore = 0;
+  for (let bpm = minBpm; bpm <= maxBpm + 1e-9; bpm += step) {
+    const octaves = Math.log2(bpm / preferredBpm) / 0.9;
+    const score = periodicity(smoothed, fps, bpm) * Math.exp(-0.5 * octaves * octaves);
+    if (score > regionScore) {
+      regionScore = score;
+      region = bpm;
     }
   }
-  if (bestLag === 0) return undefined;
-  // Parabolic interpolation around the best lag.
-  const a = scores[bestLag - 1] ?? 0;
-  const b = scores[bestLag] ?? 0;
-  const c = scores[bestLag + 1] ?? 0;
-  const denom = a - 2 * b + c;
-  const refinedLag = denom !== 0 ? bestLag + (0.5 * (a - c)) / denom : bestLag;
-  const coarse = (60 * fps) / refinedLag;
+  if (region === 0) return undefined;
 
-  // Two passes: 0.05 BPM over ±3 %, then 0.01 BPM around the winner.
-  const rough = refine(values, fps, coarse * 0.97, coarse * 1.03, 0.05);
-  const bpm = refine(values, fps, rough.bpm - 0.05, rough.bpm + 0.05, 0.01).bpm;
+  const steps = Math.round((2 * FINE_REACH) / FINE_STEP);
+  const fine = Float64Array.from({ length: steps + 1 }, (_, i) =>
+    periodicity(smoothed, fps, region - FINE_REACH + i * FINE_STEP),
+  );
+  const peak = best(fine).index;
+  let bpm = region - FINE_REACH + peak * FINE_STEP;
+  if (peak > 0 && peak < steps) {
+    // Parabola through the best step and its neighbours.
+    const a = fine[peak - 1] as number;
+    const b = fine[peak] as number;
+    const c = fine[peak + 1] as number;
+    const denom = a - 2 * b + c;
+    if (denom < 0) bpm += FINE_STEP * Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom));
+  }
+  if (Math.abs(bpm - Math.round(bpm)) < SNAP_BPM) bpm = Math.round(bpm);
+  bpm = Math.round(bpm * 100) / 100;
   const period = (60 * fps) / bpm;
 
   // The strongest attacks give the phase. Whether they are beats or off-beats cannot be told
@@ -135,5 +158,5 @@ export function estimateTempo(
     fullBest.score > 0
       ? Math.min(1, Math.max(0, (fullBest.score - fullBest.mean) / fullBest.score))
       : 0;
-  return { bpm: Math.round(bpm * 100) / 100, beatSec, firstBeatSec, confidence };
+  return { bpm, beatSec, firstBeatSec, confidence };
 }

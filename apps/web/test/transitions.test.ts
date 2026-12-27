@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { matchBeats, type BeatGrid } from '../src/player/beats';
 import {
   buildScript,
+  dropScript,
   dropTiming,
   inTrackDropSteps,
   fadeOutCurve,
@@ -249,5 +250,80 @@ describe('dropTiming', () => {
     expect(steps[0]?.riser?.sec).toBeCloseTo(15.5, 9);
     expect(steps[1]?.gain?.to).toBe(0);
     expect(steps[2]).toMatchObject({ gain: { to: 1 }, highPass: { hz: 10, sec: 0 } });
+  });
+});
+
+describe('transitions on phrases', () => {
+  const g = grid(120); // a beat every 0.5 s, a phrase of 8 bars every 16 s
+  const dance = {
+    out: { grid: g, styles: ['house'], end: 300 },
+    in: { grid: g, styles: ['house'], start: 0 },
+    match: true,
+  };
+  const phrases = (...list: [number, 'intro' | 'groove' | 'drop' | 'break' | 'outro'][]) =>
+    list.map(([startSec, kind]) => ({ startSec, kind }));
+
+  it('swaps the basslines where a phrase of both tracks starts', () => {
+    const script = planTransition(
+      context({
+        ...dance,
+        out: { ...dance.out, phrases: phrases([0, 'groove'], [276, 'outro']) },
+        in: { ...dance.in, phrases: phrases([0, 'intro'], [32, 'groove']) },
+      }),
+    );
+    expect(script.kind).toBe('bass-swap');
+    const swapAt = script.steps.find((s) => s.lowCut === true)?.at as number;
+    expect(swapAt).toBeCloseTo(276, 6);
+    // The incoming track is then at the start of its groove.
+    expect(script.inStart + (swapAt - script.beginAt)).toBeCloseTo(32, 6);
+    expect(script.endAt).toBeCloseTo(292, 6);
+  });
+
+  it('halves its first part when the intro is short', () => {
+    const script = buildScript(
+      'bass-swap',
+      context({
+        ...dance,
+        out: { ...dance.out, phrases: phrases([0, 'groove'], [284, 'outro']) },
+        in: { ...dance.in, phrases: phrases([0, 'intro'], [12, 'groove'], [140, 'break']) },
+      }),
+    );
+    const swapAt = script?.steps.find((s) => s.lowCut === true)?.at as number;
+    expect(swapAt).toBeCloseTo(284, 6);
+    expect(swapAt - (script?.audibleAt ?? 0)).toBeCloseTo(8, 6);
+    expect((script?.inStart ?? 0) + swapAt - (script?.beginAt ?? 0)).toBeCloseTo(12, 6);
+  });
+
+  it('gives up at most 45 s of the outgoing track', () => {
+    const script = buildScript(
+      'bass-swap',
+      context({ ...dance, out: { ...dance.out, phrases: phrases([0, 'groove'], [200, 'outro']) } }),
+    );
+    expect(script?.endAt).toBeGreaterThanOrEqual(300 - 45);
+  });
+
+  it('cuts and fades at the last phrase when it is near the end', () => {
+    const base = { out: { phrases: phrases([0, 'groove'], [288, 'outro']) } };
+    const fade = buildScript('fade', context(base));
+    expect(fade?.audibleAt).toBeCloseTo(288, 6);
+    expect(fade?.endAt).toBeCloseTo(290, 6);
+    const cut = buildScript('cut', context({ out: { ...base.out, grid: g } }));
+    expect(cut?.endAt).toBeCloseTo(288, 6);
+    // Too far from the end, or already past: as without phrases.
+    const far = { phrases: phrases([0, 'groove'], [270, 'outro']) };
+    expect(buildScript('fade', context({ out: far }))?.endAt).toBeCloseTo(300, 6);
+    const late = context({ out: { ...base.out, position: 285 } });
+    expect(buildScript('fade', late)?.endAt).toBeCloseTo(300, 6);
+  });
+
+  it('drops the next track on its first drop when enough music is left after it', () => {
+    const timing = dropTiming({ position: 100, rate: 1, grid: g }, 300);
+    if (!timing) throw new Error('no timing');
+    const landing = (drop: number) => {
+      const script = dropScript(context({ in: { drop, end: 200 } }), timing);
+      return script.inStart + (timing.dropAt - script.beginAt);
+    };
+    expect(landing(61.3)).toBeCloseTo(61.3, 6);
+    expect(landing(150)).toBeCloseTo(2, 6);
   });
 });

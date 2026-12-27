@@ -6,17 +6,20 @@ import type {
   CandidateTrack,
 } from '@batidj/core';
 
-export type Catalog = 'audius' | 'local' | 'synthetic';
+export type Catalog = 'audius' | 'archive' | 'local' | 'synthetic';
 
 export interface ServerConfig {
   catalogs: Catalog[];
   musicDir: string | null;
+  /** M3U playlists found in the music folder. */
+  playlists?: { id: string; name: string }[];
 }
 
 export interface CandidateRequest {
   styles: string[];
   bpmWindows?: BpmWindow[];
   allowHalfDouble: boolean;
+  playlists?: string[];
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -60,7 +63,7 @@ export async function saveOverride(
   return (await json<{ override: BpmOverride }>(res)).override;
 }
 
-/** Has the server listen to a local track (a few seconds): tempo and key, stored for next time. */
+/** Has the server listen to a local or Internet Archive track (a few seconds): tempo and key, stored for next time. */
 export async function analyzeTrack(trackId: string): Promise<AudioAnalysisSummary> {
   const res = await fetch(`/api/analyze/${encodeURIComponent(trackId)}`, { method: 'POST' });
   return (await json<{ analysis: AudioAnalysisSummary }>(res)).analysis;

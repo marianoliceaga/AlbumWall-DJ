@@ -3,9 +3,11 @@ import fastifyStatic from '@fastify/static';
 import { applyOverrides, generateSyntheticCatalog, type CandidateTrack } from '@batidj/core';
 import {
   analyzeLocalFile,
+  archiveAudioUrl,
   createSources,
   defaultOverridesPath,
   HttpError,
+  listPlaylists,
   OverrideStore,
   parseOverride,
   type CandidateRequest,
@@ -13,6 +15,7 @@ import {
 } from '@batidj/sources';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
+import { analyzeArchiveTrack, openArchiveStream } from './archive-stream';
 import { openLocalStream, resolveLocalTrack } from './local-stream';
 
 export interface ServerOptions extends FastifyServerOptions {
@@ -24,19 +27,22 @@ export interface ServerOptions extends FastifyServerOptions {
   useCache?: boolean;
   /** Manual BPM corrections file (default `~/.config/batidj/overrides.json`). */
   overridesPath?: string;
+  /** Downloads the Internet Archive's audio; tests swap it. */
+  fetchAudio?: typeof fetch;
 }
 
 /** Only requests addressed to the loopback interface are answered (guards against DNS rebinding). */
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
 
 const candidatesBody = z.object({
-  catalogs: z.array(z.enum(['audius', 'local', 'synthetic'])).min(1),
+  catalogs: z.array(z.enum(['audius', 'archive', 'local', 'synthetic'])).min(1),
   /** False returns the sources' own BPM (the web app applies corrections itself, so it can undo them). */
   applyOverrides: z.boolean().optional(),
   request: z.object({
     styles: z.array(z.string()),
     bpmWindows: z.array(z.object({ min: z.number(), max: z.number() })).optional(),
     allowHalfDouble: z.boolean(),
+    playlists: z.array(z.string()).optional(),
   }),
 });
 
@@ -47,9 +53,11 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     webDist,
     useCache = true,
     overridesPath = defaultOverridesPath(),
+    fetchAudio = fetch,
     ...fastifyOptions
   } = options;
-  const app = Fastify(fastifyOptions);
+  // Track ids travel in the address and hold whole paths: the default limit is 100 characters.
+  const app = Fastify({ routerOptions: { maxParamLength: 4096 }, ...fastifyOptions });
   let storePromise: Promise<OverrideStore> | undefined;
   const overrides = () => (storePromise ??= OverrideStore.open(overridesPath));
 
@@ -62,8 +70,9 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
   app.get('/health', async () => ({ status: 'ok' }));
 
   app.get('/api/config', async () => ({
-    catalogs: ['audius', ...(musicDir ? ['local'] : []), 'synthetic'],
+    catalogs: ['audius', 'archive', ...(musicDir ? ['local'] : []), 'synthetic'],
     musicDir: musicDir ?? null,
+    playlists: musicDir ? await listPlaylists(musicDir).catch(() => []) : [],
   }));
 
   app.post('/api/candidates', async (request, reply) => {
@@ -76,8 +85,10 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     } = parsed.data;
     const tracks: CandidateTrack[] = [];
     const notes: string[] = [];
+    let source = '';
     try {
       for (const catalog of new Set(catalogs)) {
+        source = catalog === 'archive' ? 'Internet Archive' : 'Audius';
         if (catalog === 'synthetic') {
           tracks.push(...generateSyntheticCatalog({ seed: 1 }));
           notes.push('Catálogo sintético: 500 pistas de prueba, sin audio.');
@@ -91,11 +102,15 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
         const provider =
           catalog === 'audius'
             ? await sources.audius({ useCache })
-            : await sources.local(musicDir as string, { useCache });
+            : catalog === 'archive'
+              ? await sources.archive({ useCache })
+              : await sources.local(musicDir as string, { useCache });
         const result = await provider.fetchCandidates(candidateRequest as CandidateRequest);
         for (const track of result.tracks) {
           if (track.provider === 'local')
             track.streamUrl = `/api/local/stream?id=${encodeURIComponent(track.id)}`;
+          if (track.provider === 'archive')
+            track.streamUrl = `/api/archive/stream?id=${encodeURIComponent(track.id)}`;
           tracks.push(track);
         }
         notes.push(...result.notes);
@@ -103,9 +118,12 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     } catch (error) {
       if (error instanceof HttpError) {
         const detail = error.status === 0 ? 'sin conexión' : `HTTP ${error.status}`;
-        return reply.code(502).send({ error: `No se pudo consultar Audius (${detail}).` });
+        return reply.code(502).send({ error: `No se pudo consultar ${source} (${detail}).` });
       }
-      if (error instanceof Error && error.message.startsWith('No se puede leer la carpeta')) {
+      if (
+        error instanceof Error &&
+        /^No se (puede leer la carpeta|encuentra la playlist)/.test(error.message)
+      ) {
         return reply.code(400).send({ error: error.message });
       }
       throw error;
@@ -133,15 +151,18 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     return reply.code(removed ? 204 : 404).send();
   });
 
-  /** Tempo and key of a local track from its audio; stored, so the local catalog uses them from now on. */
+  /** Tempo and key of a local or Internet Archive track from its audio; stored for the next searches. */
   app.post('/api/analyze/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    const url = archiveAudioUrl(id);
     const path = musicDir ? resolveLocalTrack(musicDir, id) : undefined;
-    if (!path || !existsSync(path))
-      return reply.code(404).send({ error: 'Pista local no encontrada.' });
+    if (!url && (!path || !existsSync(path)))
+      return reply.code(404).send({ error: 'Pista no encontrada.' });
     const { cache, analyze } = await sources.analysis();
     try {
-      const result = await analyzeLocalFile(path, cache, analyze);
+      const result = url
+        ? await analyzeArchiveTrack(id, url, cache, analyze, fetchAudio)
+        : await analyzeLocalFile(path as string, cache, analyze);
       await cache.flush();
       return { id, ...result };
     } catch {
@@ -163,6 +184,17 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
       reply.header('content-range', `bytes ${file.range.start}-${file.range.end}/${file.size}`);
     }
     return reply.code(file.status).send(file.stream);
+  });
+
+  /** Audio of an Internet Archive track, passed through so that the page may mix it. */
+  app.get('/api/archive/stream', async (request, reply) => {
+    const url = archiveAudioUrl((request.query as { id?: string }).id ?? '');
+    if (!url) return reply.code(404).send({ error: 'Pista no encontrada.' });
+    const abort = new AbortController();
+    reply.raw.on('close', () => abort.abort());
+    const audio = await openArchiveStream(url, request.headers.range, abort.signal, fetchAudio);
+    if (!audio) return reply.code(502).send({ error: 'Internet Archive no responde.' });
+    return reply.code(audio.status).headers(audio.headers).send(audio.stream);
   });
 
   if (webDist && existsSync(webDist)) {

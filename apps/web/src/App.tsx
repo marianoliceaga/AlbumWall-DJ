@@ -7,14 +7,14 @@ import {
   type SessionSpec,
   type SpecError,
 } from '@batidj/core';
-import { getConfig, type Catalog } from './api';
+import { getConfig, type Catalog, type ServerConfig } from './api';
 import { MissingBpm } from './components/MissingBpm';
 import { Notices } from './components/Notices';
 import { PlanChart } from './components/PlanChart';
 import { PlanList } from './components/PlanList';
 import { PlayerBar } from './components/PlayerBar';
 import { SessionForm } from './components/SessionForm';
-import { DEFAULT_FORM, toSessionInput, type FormState } from './form';
+import { DEFAULT_FORM, sourcesOf, toSessionInput, type FormState } from './form';
 import { usePlayer } from './player/usePlayer';
 import { useRecorder } from './player/useRecorder';
 import { EXTEND_WHEN_LEFT_SEC, useSession } from './session';
@@ -63,13 +63,16 @@ export function App() {
   const [serverDown, setServerDown] = useState(false);
   const [errors, setErrors] = useState<SpecError[]>([]);
   const [playerNotices, setPlayerNotices] = useState<string[]>([]);
-  const live = useSession();
+  const [playlists, setPlaylists] = useState<NonNullable<ServerConfig['playlists']>>([]);
+  const keepRef = useRef(-1);
+  const live = useSession(useCallback(() => keepRef.current, []));
   const { session } = live;
 
   useEffect(() => {
     getConfig()
       .then((config) => {
         setCatalogs(config.catalogs);
+        setPlaylists(config.playlists ?? []);
         if (config.musicDir) setForm((f) => ({ ...f, catalogs: ['audius', 'local'] }));
       })
       .catch(() => {
@@ -121,7 +124,8 @@ export function App() {
     }
     setFileError(undefined);
     const { form: savedForm, ...saved } = result.saved;
-    setForm(savedForm);
+    // Sessions saved by earlier versions lack the newer fields.
+    setForm({ ...DEFAULT_FORM, ...savedForm });
     live.restore(saved);
   };
   const menuActions = useRef({ saveSession, openSession });
@@ -141,11 +145,15 @@ export function App() {
   const started = player.state.status === 'playing' || player.state.status === 'paused';
   /** Last entry that has started; everything up to it stays when replanning. */
   const keep = started ? player.state.index : -1;
+  useEffect(() => {
+    keepRef.current = keep;
+  }, [keep]);
 
   /** The form as a validated spec, or undefined after showing its errors. */
   const specFromForm = (seed: number): SessionSpec | undefined => {
     const { input, errors: formErrors } = toSessionInput(form);
     const parsed = parseSessionInput(input, { seed });
+    if (parsed.ok && form.playlistOnly) parsed.value.playlist = true;
     const all = [...formErrors, ...(parsed.ok ? validateSpec(parsed.value).errors : parsed.errors)];
     setErrors(all);
     return parsed.ok && all.length === 0 ? parsed.value : undefined;
@@ -155,13 +163,15 @@ export function App() {
     const spec = specFromForm(randomSeed());
     if (!spec) return;
     setPlayerNotices([]);
-    void live.generate(spec, form.catalogs);
+    const sources = sourcesOf(form);
+    void live.generate(spec, sources.catalogs, sources.playlists);
   };
 
   const apply = () => {
     if (!session) return;
     const spec = specFromForm(session.spec.seed);
-    if (spec) void live.apply(spec, form.catalogs, keep);
+    const sources = sourcesOf(form);
+    if (spec) void live.apply(spec, sources.catalogs, sources.playlists, keep);
   };
 
   // Continuous sessions grow while they play.
@@ -176,6 +186,7 @@ export function App() {
 
   const totalSec = timeline.length > 0 ? (timeline[timeline.length - 1]?.endSec ?? 0) : 0;
   const hasAudius = timeline.some((i) => i.entry.track.provider === 'audius');
+  const hasArchive = timeline.some((i) => i.entry.track.provider === 'archive');
   const active = player.state.status === 'idle' ? undefined : player.state.index;
   const pinnedCount = session?.plan.entries.filter((e) => e.pinned).length ?? 0;
   const missing = useMemo(() => session?.pool.filter((t) => !t.bpm) ?? [], [session]);
@@ -205,6 +216,7 @@ export function App() {
           onSubmit={generate}
           errors={errors}
           availableCatalogs={catalogs}
+          playlists={playlists}
           busy={busy}
           {...(session
             ? {
@@ -218,6 +230,11 @@ export function App() {
           {live.busy && (
             <p className="status-line" role="status">
               {live.busy}
+            </p>
+          )}
+          {!live.busy && live.analyzing && (
+            <p className="status-line" role="status">
+              {live.analyzing}
             </p>
           )}
           {live.failure && (
@@ -297,7 +314,11 @@ export function App() {
                     </button>
                   </div>
                 </div>
-                {timeline.length === 0 ? (
+                {timeline.length === 0 && live.analyzing ? (
+                  <p className="muted">
+                    Las pistas sin BPM se están analizando: aparecerán aquí a medida que terminen.
+                  </p>
+                ) : timeline.length === 0 ? (
                   <p className="muted">
                     No se ha encontrado ninguna pista que encaje. Prueba con otros estilos, un rango
                     de BPM más amplio u otra fuente.
@@ -349,6 +370,16 @@ export function App() {
                     Audius
                   </a>
                   ; cada título enlaza a su página.
+                </p>
+              )}
+              {hasArchive && (
+                <p className="attribution muted small">
+                  Música de{' '}
+                  <a href="https://archive.org" target="_blank" rel="noreferrer">
+                    Internet Archive
+                  </a>{' '}
+                  con licencias Creative Commons o de dominio público: cada pista muestra la suya y
+                  su título enlaza a la publicación.
                 </p>
               )}
             </>

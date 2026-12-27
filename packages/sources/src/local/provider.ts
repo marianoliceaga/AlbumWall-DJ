@@ -2,6 +2,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import {
   correctOctave,
+  genreFamily,
   normalizeStyle,
   parseAnyKey,
   withAnalysis,
@@ -10,6 +11,7 @@ import {
 } from '@batidj/core';
 import type { Cache } from '../cache';
 import { analysisKey } from './analysis';
+import { readPlaylists } from './playlists';
 import type {
   CandidateRequest,
   CatalogProvider,
@@ -116,7 +118,10 @@ function splitGenres(genres: readonly string[]): string[] {
     .filter(Boolean);
 }
 
-/** Maps a file and its tags to a candidate. Folder names count as styles (DJs sort by genre). */
+/**
+ * Maps a file and its tags to a candidate. Folder names count as styles (DJs sort by genre), and
+ * so does the family of each genre: "house" also finds the Deep House of a library.
+ */
 export function mapLocalTrack(
   root: string,
   path: string,
@@ -129,7 +134,9 @@ export function mapLocalTrack(
     .split(sep)
     .filter((f) => f && f !== '.')
     .map(normalizeStyle);
-  const styles = [...new Set([...splitGenres(meta.genres), ...folders])];
+  const genres = splitGenres(meta.genres);
+  const styles = [...new Set([...genres, ...folders])];
+  const families = [...meta.genres, ...folders].map(genreFamily).filter((f) => f !== undefined);
   const fallback = titleFromFileName(path);
   const artist = meta.artist ?? fallback.artist;
   const track: CandidateTrack = {
@@ -139,7 +146,9 @@ export function mapLocalTrack(
     title: meta.title ?? fallback.title,
     artists: artist ? [artist] : [],
     durationSec: Math.round(meta.durationSec * 10) / 10,
-    styles,
+    styles: [...new Set([...styles, ...families.map(normalizeStyle)])],
+    // Neither its tags nor its folders name a genre.
+    ...(genres.length === 0 && families.length === 0 ? { genreUnknown: true } : {}),
   };
   if (meta.bpm && meta.bpm > 0) {
     const corrected = correctOctave(meta.bpm, styles);
@@ -172,7 +181,7 @@ export class LocalLibraryProvider implements CatalogProvider {
   }
 
   async fetchCandidates(
-    _request: CandidateRequest,
+    request: CandidateRequest,
     onProgress?: ProgressListener,
   ): Promise<ProviderResult> {
     let entries: string[];
@@ -214,6 +223,21 @@ export class LocalLibraryProvider implements CatalogProvider {
     const withoutBpm = tracks.filter((t) => !t.bpm).length;
     const analyzed = tracks.filter((t) => t.bpm?.source === 'analysis').length;
     const notes = [`Archivos locales: ${tracks.length} pistas en «${this.root}».`];
+    if (request.playlists?.length) {
+      const chosen = await readPlaylists(this.root, request.playlists);
+      let found = 0;
+      for (const track of tracks) {
+        if (chosen.has(track.id)) found++;
+        else track.fallback = true;
+      }
+      notes.push(
+        `Playlists: ${found} pistas. Las demás de la carpeta solo suenan si no encaja ninguna o se acaban.`,
+      );
+      if (chosen.size > found)
+        notes.push(
+          `Playlists: ${chosen.size - found} archivos no están en la carpeta de música o no se pudieron leer.`,
+        );
+    }
     if (analyzed > 0)
       notes.push(`Archivos locales: ${analyzed} pistas con el BPM calculado del audio.`);
     if (withoutBpm > 0)

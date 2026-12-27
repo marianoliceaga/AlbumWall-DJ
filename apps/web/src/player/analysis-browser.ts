@@ -1,8 +1,9 @@
-import type { TrackAnalysis } from '@batidj/analysis';
+import type { TrackAnalysis, TrackStructure } from '@batidj/analysis';
 import {
   UnplayableError,
   type AudioDecoder,
   type DecodedAudio,
+  type StructureAnalyzer,
   type WindowAnalyzer,
 } from './analyzer';
 
@@ -28,25 +29,22 @@ export const decodeForAnalysis: AudioDecoder = async (url) => {
 
 interface Reply {
   id: number;
-  result?: TrackAnalysis;
+  result?: TrackAnalysis | TrackStructure;
   error?: string;
 }
 
-/** Runs analyzeAudio in a Web Worker so that the page and the player's clock never stall. */
-export function workerAnalyzer(): WindowAnalyzer {
+/** Runs the analyses in a Web Worker so that the page and the player's clock never stall. */
+export function workerAnalyzer(): { window: WindowAnalyzer; structure: StructureAnalyzer } {
   let worker: Worker | undefined;
   let nextId = 0;
-  const pending = new Map<
-    number,
-    { resolve: (r: TrackAnalysis) => void; reject: (e: Error) => void }
-  >();
+  const pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
   const start = () => {
     const w = new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (event: MessageEvent<Reply>) => {
       const { id, result, error } = event.data;
       const job = pending.get(id);
       pending.delete(id);
-      if (result) job?.resolve(result);
+      if (result) job?.resolve(result as never);
       else job?.reject(new Error(error ?? 'analysis failed'));
     };
     w.onerror = () => {
@@ -56,14 +54,19 @@ export function workerAnalyzer(): WindowAnalyzer {
     };
     return w;
   };
-  return (audio: DecodedAudio, preferredBpm?: number) =>
-    new Promise<TrackAnalysis>((resolve, reject) => {
+  const send = <T>(audio: DecodedAudio, request: object) =>
+    new Promise<T>((resolve, reject) => {
       worker ??= start();
       const id = nextId++;
       pending.set(id, { resolve, reject });
       worker.postMessage(
-        { id, ...audio, ...(preferredBpm ? { preferredBpm } : {}) },
+        { id, ...audio, ...request },
         audio.channels.map((c) => c.buffer as ArrayBuffer),
       );
     });
+  return {
+    window: (audio, preferredBpm) =>
+      send<TrackAnalysis>(audio, preferredBpm ? { preferredBpm } : {}),
+    structure: (audio, options) => send<TrackStructure>(audio, { structure: options }),
+  };
 }

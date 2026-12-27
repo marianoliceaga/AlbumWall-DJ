@@ -5,5 +5,7 @@ export { integratedLoudness, kWeighting } from './loudness';
 export { mixPoints, type MixPointOptions, type MixPoints } from './mix';
 export { KEY_RATE, onsetEnvelope, RHYTHM_RATE, type OnsetEnvelope } from './onset';
 export { alignPatterns, beatPattern, PATTERN_STEPS } from './pattern';
+export type { BarGrid, Phrase, PhraseKind } from './phrases';
+export { analyzeStructure, type StructureOptions, type TrackStructure } from './structure';
 export { resample, slice, toMono } from './signal';
 export { estimateTempo, type TempoOptions, type TempoResult } from './tempo';
