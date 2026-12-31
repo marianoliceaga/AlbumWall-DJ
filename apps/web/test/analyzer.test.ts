@@ -1,7 +1,13 @@
 import { analyzeAudio, type TrackAnalysis } from '@batidj/analysis';
 import { playbackTimeline, type MixPlan } from '@batidj/core';
 import { describe, expect, it } from 'vitest';
-import { AnalyzingBeatSource, gridFrom, UnplayableError, WINDOW_SEC } from '../src/player/analyzer';
+import {
+  AnalyzingBeatSource,
+  gridFrom,
+  PHRASE_WINDOW_SEC,
+  UnplayableError,
+  WINDOW_SEC,
+} from '../src/player/analyzer';
 import { drums, RATE } from '../../../packages/analysis/test/synth';
 
 const analysis = (extra: Partial<TrackAnalysis>): TrackAnalysis => ({
@@ -109,6 +115,34 @@ describe('AnalyzingBeatSource', () => {
     const offset = ((((out?.beatSec ?? 0) - 0.25) % period) + period) % period;
     expect(Math.min(offset, period - offset)).toBeLessThan(0.025);
     expect(source.grid(b, 'in')?.fromSec).toBe(0);
+  });
+
+  it('then learns the structure and measures a longer end, on the beat of the bars', async () => {
+    const seconds: number[] = [];
+    const source = new AnalyzingBeatSource(
+      async () => ({ channels: [new Float32Array(RATE * 120).fill(0.1)], sampleRate: RATE }),
+      async (audio) => {
+        seconds.push((audio.channels[0]?.length ?? 0) / RATE);
+        // Every window lands on the off-beat of a 120 BPM grid from 0 s.
+        return analysis({ bpm: 120, beatSec: 10.25, windowStartSec: 0, windowSec: 40 });
+      },
+      async () => ({
+        phrases: [{ startSec: 0, kind: 'groove' }],
+        dropSec: 16,
+        bars: { bpm: 120, downbeatSec: 0 },
+      }),
+    );
+    const [a] = playbackTimeline(plan());
+    if (!a) throw new Error('no timeline');
+    const item = { ...a, entry: { ...a.entry, cueOutSec: 120 } };
+    item.entry.track = { ...item.entry.track };
+    if (item.entry.track.bpm) item.entry.track.bpm = { ...item.entry.track.bpm, bpm: 120 };
+    source.prepare(item);
+    await source.idle();
+    expect(seconds).toEqual([WINDOW_SEC, WINDOW_SEC, PHRASE_WINDOW_SEC]);
+    expect(source.structure(item)?.dropSec).toBe(16);
+    expect((source.grid(item, 'in')?.beatSec ?? 0) % 0.5).toBeCloseTo(0, 6);
+    expect(source.grid(item, 'out')?.fromSec).toBe(120 - PHRASE_WINDOW_SEC);
   });
 
   it('finds where each track is audible and measures the end grid there', async () => {

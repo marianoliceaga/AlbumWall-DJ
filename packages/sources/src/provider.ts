@@ -6,6 +6,8 @@ export interface CandidateRequest {
   /** Undefined means any tempo (styles-only sessions). */
   bpmWindows?: BpmWindow[];
   allowHalfDouble: boolean;
+  /** Playlists of the music folder (see listPlaylists): its other tracks become stand-ins. */
+  playlists?: string[];
 }
 
 export interface ProviderResult {

@@ -114,6 +114,7 @@ export function PlanList({ timeline, activeIndex, keep, playing, busy, ...action
                         <div className="muted small">
                           {track.artists.join(', ') || 'Artista desconocido'} ·{' '}
                           {PROVIDER_POLICIES[track.provider].label}
+                          {track.license && ` · ${track.license}`}
                           {trimmed > 0.5 && ` · recorte ${Math.round(trimmed)} s`}
                         </div>
                       </div>

@@ -1,5 +1,5 @@
 import { playbackTimeline, type MixPlan, type TimelineItem } from '@batidj/core';
-import type { MixPoints } from '@batidj/analysis';
+import type { MixPoints, TrackStructure } from '@batidj/analysis';
 import { gridCovers, matchBeats, type BeatGrid } from './beats';
 import {
   dropScript,
@@ -64,6 +64,8 @@ export interface BeatSource {
   unplayable?(item: TimelineItem): boolean;
   /** Integrated loudness of the entry (LUFS), once it has been analyzed. */
   loudness?(item: TimelineItem): number | undefined;
+  /** Phrases and first drop of the entry, once it has been analyzed. */
+  structure?(item: TimelineItem): TrackStructure | undefined;
   /** Starts analyzing an entry, ahead of its transitions. */
   prepare(item: TimelineItem): void;
 }
@@ -552,6 +554,7 @@ export class MixPlayer {
   /** What the transition from `from` into `item` can count on. */
   private contextFor(from: Active, item: TimelineItem): TransitionContext {
     const inCues = this.beats?.cues?.(item);
+    const structure = this.beats?.structure?.(item);
     const rate = from.deck.rate();
     const end = this.endOf(from);
     const outGrid = [this.beats?.grid(from.item, 'out'), this.beats?.grid(from.item, 'in')].find(
@@ -567,13 +570,16 @@ export class MixPlayer {
         end,
         grid: outGrid,
         styles: from.item.entry.track.styles,
+        phrases: this.beats?.structure?.(from.item)?.phrases,
       },
       in: {
         start: this.startOf(item),
         loud: inCues?.loudSec,
+        drop: structure?.dropSec,
         end: Math.min(item.entry.cueOutSec, inCues?.outSec ?? Number.POSITIVE_INFINITY),
         grid: inGrid,
         styles: item.entry.track.styles,
+        phrases: structure?.phrases,
       },
       match,
       fadeSec: from.item.fadeOutSec,

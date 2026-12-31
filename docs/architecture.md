@@ -217,8 +217,19 @@ la tolerancia máxima de las relajaciones, 8 %) y junta los resultados sin dupli
   estilo pedido y el género de Audius pasan a `styles`; el BPM se corrige de octava con `STYLE_TEMPO_RANGES` y la
   confianza es 0,9 (fijado por el artista), 0,75 (análisis) o 0,6 (corregido). Se descartan pistas no
   reproducibles y las que duran menos de 90 s o más de 12 min.
+- **Internet Archive** (`ArchiveProvider`): por cada estilo (6 como máximo), una búsqueda por tema en `netlabels` y
+  `opensource_audio` y la ficha de 12 publicaciones; 16 pistas por estilo, una de cada publicación por turno, en su mejor
+  formato (MP3 antes que FLAC). Solo licencias que permiten uso comercial y adaptación (BY, BY-SA, CC0, dominio público),
+  comprobadas en la búsqueda y en la ficha. No da BPM: la web pide su análisis en segundo plano (`needsAnalysis`), de a
+  dos, y `withAnalyses` las suma al plan. El servidor descarga cada pista a un archivo temporal para analizarla y pasa el
+  audio al navegador (`/api/archive/stream`), que así puede mezclarlo sin depender de CORS.
+- **Playlists** (`local/playlists.ts`): los M3U y M3U8 de la carpeta de música. Las pistas que no están en las elegidas
+  llevan `fallback`, que en el planificador cuesta 10 puntos: solo entran si no encaja ninguna propia. Las propias no se
+  limitan al rango de BPM (la curva sí cuenta), pueden ser de estilos vecinos y pueden repetir artista (3 puntos).
 - **Archivos locales** (`LocalLibraryProvider`): recorre la carpeta, lee etiquetas y usa las carpetas como estilos;
   confianza 0,85 (etiquetas), 0,6 si se corrigió la octava. Devuelve toda la biblioteca: el planificador filtra.
+  La familia de cada género (`genreFamily`) también cuenta como estilo; sin género en las etiquetas ni en las carpetas,
+  `genreUnknown` evita que un filtro de estilos deje la pista fuera.
 - **Sintético**: el catálogo de la fase 1, para pruebas sin red.
 - **Spotify** (futuro, opcional): exige Premium; se mantiene el diseño de la fase 0 para cuando haga falta.
 - **Red:** `HttpClient` secuencial con separación mínima entre peticiones (150 ms), reintentos en 429 y 5xx
@@ -229,6 +240,7 @@ la tolerancia máxima de las relajaciones, 8 %) y junta los resultados sin dupli
 | Fuente           | ¿Puede solapar (fundidos)? | Motivo                                               |
 | ---------------- | -------------------------- | ---------------------------------------------------- |
 | Audius           | Sí                         | El MP3 pasa por AlbumWall-DJ; la licencia lo permite |
+| Internet Archive | Sí                         | Solo licencias que permiten adaptar                  |
 | Archivos locales | Sí                         | Audio del propio usuario                             |
 | Sintético        | Sí                         | Pruebas                                              |
 | Spotify          | **No**                     | La Developer Policy prohíbe solapar y mezclar        |
@@ -239,7 +251,7 @@ secuenciales solo con Spotify.
 ### Caché
 
 Fichero JSON por fuente en `$XDG_CACHE_HOME/batidj` (o `~/.cache/batidj`), detrás de la interfaz `Cache`:
-`audius.json` (páginas de búsqueda, 6 h), `local-tags.json` (etiquetas por ruta + tamaño + fecha de
+`audius.json` (páginas de búsqueda, 6 h), `archive.json` (búsquedas y fichas, 24 h), `local-tags.json` (etiquetas por ruta + tamaño + fecha de
 modificación) y `analysis.json` (BPM y tonalidad calculados del audio, con la misma clave). `--no-cache` desactiva
 las dos primeras; los análisis se usan siempre, porque rehacerlos cuesta segundos por pista. Se sustituirá por
 SQLite si crece (D9).
@@ -412,8 +424,11 @@ siguiente, y el fundido siempre cabe (se acorta si hace falta):
 Detalles:
 
 - Todos los puntos del guion son posiciones de la saliente, contados en golpes hacia atrás desde su último golpe
-  audible; así un arranque lento o una pausa no los descolocan. Las frases se cuentan desde ese golpe: AlbumWall-DJ conoce
-  los golpes, no dónde empieza cada compás.
+  audible; así un arranque lento o una pausa no los descolocan.
+- Con las frases de las pistas (`analyzeStructure`), `beatmix` prueba los pares de lugares posibles y se queda con el más
+  barato: el cambio en el comienzo de una frase de cada pista, o a 8, 16… compases de él, con poca música perdida y sin
+  acortar la mezcla. Cede como mucho 45 s del final. Los cortes y fundidos cambian en la última frase si está a menos
+  de 20 s del final. Sin frases, o hasta conocerlas, todo es como se describe arriba.
 - La entrante arranca siempre un poco antes y en silencio (1,5 s, o lo que permita el principio del archivo; 4
   compases en las mezclas cuadradas) y se corrige saltando mientras no suena, para estar en su sitio exacto cuando se
   oye. Medido en tests con platos que tardan 0,2 s en arrancar.
@@ -436,8 +451,9 @@ Dos botones de la barra lanzan un drop a mano (`MixPlayer.drop`). La parte pura 
   ruido blanco filtrado en banda que sube de 300 Hz a 7 kHz crece hasta −9 dB (`Effects.riser`, sintetizado en
   `webaudio.ts` y mezclado en el bus maestro, así que pasa por el limitador). El último golpe es silencio.
 - **Drop ▸ siguiente**: es una transición más (`dropScript`, tipo `drop`): la entrante arranca antes en silencio y
-  se corrige hasta caer exactamente en el golpe del drop, a su propio tempo (el silencio tapa el cambio) y desde su
-  primer golpe a nivel pleno (`loudSec`, salta una intro de hasta 8 s).
+  se corrige hasta caer exactamente en el golpe del drop, a su propio tempo (el silencio tapa el cambio), en su
+  primer drop (`firstDrop`) si después queda al menos un minuto, o en su primer golpe a nivel pleno (`loudSec`, salta una
+  intro de hasta 8 s).
 - **Drop aquí**: los mismos pasos sobre la pista que suena (`inTrackDropSteps`); en el drop el filtro se abre de
   golpe y el volumen vuelve. Mientras dura no se planifica la transición siguiente.
 - Solo se ofrece reproduciendo, sin transición ni otro drop en marcha (`canDrop` en el estado). Saltar, pausar,
@@ -610,14 +626,27 @@ el servidor, en un Web Worker del navegador y en los tests.
    90 s centrales (intros y finales suelen ser pobres); el reproductor analiza ventanas concretas.
 2. **Ataques.** STFT (ventana de Hann de 1024, salto de 256): flujo espectral de la magnitud logarítmica, total y en
    tres bandas (graves < 180 Hz, medios hasta 2 kHz, agudos), menos su media móvil de 1 s.
-3. **Tempo.** Autocorrelación del flujo con un término armónico y una preferencia logarítmica alrededor de 120 BPM
-   (o del BPM del catálogo), interpolación parabólica y refinado con un peine en dos pasadas (0,05 y 0,01 BPM).
+3. **Tempo.** Periodicidad del flujo en cada tempo de 70 a 180 BPM y en sus tres primeros múltiplos (Goertzel), con una
+   preferencia logarítmica alrededor de 120 BPM (o del BPM del catálogo) para elegir la zona; dentro de ella, solo la
+   periodicidad, con interpolación parabólica y ajuste al entero si está a menos de 0,03 BPM.
 4. **Rejilla.** La fase del peine da un golpe (`beatSec`) cerca del centro de la ventana: la rejilla es exacta
    cerca de ahí y se degrada lejos, por eso el reproductor analiza cada extremo.
 5. **Patrón rítmico.** Fuerza media de ataques por banda en cada semicorchea del golpe (3 × 16 valores). Con él,
    `alignPatterns` decide si una rejilla está medio golpe desplazada respecto a otra.
-6. **Tonalidad.** Croma de 65 Hz a 2,1 kHz (ventana de 8192) correlado con los perfiles de Krumhansl–Kessler → Camelot,
-   con una fiabilidad = margen sobre la segunda opción. Por debajo de 0,15 no se usa.
+6. **Tonalidad.** Croma de 65 Hz a 2,1 kHz (ventana de 8192) correlado con los perfiles de Temperley para elegir la
+   escala y con los de Krumhansl–Kessler para decidir entre la mayor y su relativa menor → Camelot, con una fiabilidad =
+   margen sobre la segunda escala. Por debajo de 0,15 no se usa.
+7. **Estructura** (`analyzeStructure`, solo en el reproductor y sobre la pista entera, 4–7 s en el Web Worker). La fase
+   del golpe sale del bombo; el tiempo 1 del compás, de dónde cambia la armonía, dónde salta la energía y dónde no está el
+   contratiempo. Sobre esos compases, `findPhrases` corta donde cambia el nivel de doce bandas y nombra cada frase, y
+   `firstDrop` busca el primer bombo entero tras una subida o un break. Los compases corrigen las rejillas de los extremos
+   que cayeron en el contratiempo (`alignToBars`).
+
+**Con temas sintéticos** (7 estilos): en 35 temas, BPM a ±0,05 en 31 (antes 24) y el resto al doble, que corrige el
+estilo; en 280, número Camelot correcto en todos (antes 266) y tonalidad exacta en 209 (antes 199). **Transiciones entre
+6 temas reales** de Internet Archive (26 pares, todos con cambio de bajos): el cambio cae en el comienzo de una frase de la
+entrante en 17 (antes ninguno) y de la saliente en 12 (antes ninguno), cediendo 6,5 s del final en promedio. Las frases
+son las del propio análisis: mide dónde cae el cambio, no si están bien puestas.
 
 **Validación con tres pistas reales de Audius:** tempo 130,01 / 130 / 128 (Audius dice 129,9 / 130 / 128,4);
 tonalidad 2B y 7A correctas, la tercera falló (7B frente a 3A) con fiabilidad 0,06, es decir, marcada como dudosa.
@@ -668,6 +697,10 @@ manuales mandan siempre.
 | D33 | Sin «final a final»: quedan cambio de bajos, mezcla de una frase, corte y fundido                                        | Decisión de producto; un final limpio con arranque fuerte se resuelve con corte (canciones) o fundido             |
 | D34 | Grabar el master en vivo, en WAV de 16 bits, desde un AudioWorklet tras el limitador                                     | Sin pérdidas y legible en cualquier DAW; graba exactamente lo que suena, Drop y saltos incluidos                  |
 | D35 | Sesiones guardadas como JSON con candidatas y plan, abiertas tal cual                                                    | Se recupera la misma mezcla sin depender de que la búsqueda devuelva lo mismo; lo que falte se reemplaza al sonar |
+| D36 | Mezclar en frases, con frases, compases y primer drop medidos en el reproductor                                          | El cambio de bajos suena natural cuando empieza una frase; portado de FluidoDJ sin sus modelos de voces (pesados) |
+| D37 | Escala con los perfiles de Temperley y modo con los de Krumhansl–Kessler                                                 | En las mediciones, cada uno acierta más en su parte; el número Camelot es lo que decide la mezcla                 |
+| D38 | Internet Archive como fuente, solo BY, BY-SA, CC0 y dominio público                                                      | Son las licencias que permiten mezclar y vender la aplicación                                                     |
+| D39 | «Solo mis playlists» reemplaza a las otras fuentes y usa el resto de la carpeta de suplente                              | La sesión no se corta si la playlist se acaba o no encaja                                                         |
 
 ## Riesgos y preguntas abiertas
 

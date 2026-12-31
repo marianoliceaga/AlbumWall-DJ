@@ -236,3 +236,62 @@ describe('planMix — other behaviour', () => {
     }
   });
 });
+
+describe('planMix — playlists and unknown genres', () => {
+  const track = (
+    id: string,
+    bpm: number,
+    change: Partial<CandidateTrack> = {},
+  ): CandidateTrack => ({
+    id,
+    provider: 'local',
+    uri: id,
+    title: id,
+    artists: [id],
+    durationSec: 300,
+    styles: ['techno'],
+    bpm: { bpm, source: 'tags', confidence: 0.9, resolvedAt: '2026-12-27T00:00:00.000Z' },
+    ...change,
+  });
+  const many = (prefix: string, count: number, bpm: number, change?: Partial<CandidateTrack>) =>
+    Array.from({ length: count }, (_, i) => track(`${prefix}${i}`, bpm + (i % 4) / 2, change));
+
+  it('never leaves a track out for lack of a genre', () => {
+    const spec = specOf({ styles: 'techno', bpm: '125-132', duration: '30m' });
+    const unknown = many('x', 10, 128, { styles: ['varios 2020'], genreUnknown: true });
+    expect(planMix(spec, unknown).entries.length).toBeGreaterThan(4);
+    expect(planMix(spec, many('y', 10, 128, { styles: [] })).entries.length).toBeGreaterThan(4);
+    expect(planMix(spec, many('z', 10, 128, { styles: ['salsa'] })).entries).toEqual([]);
+  });
+
+  it('plays the playlist, at its own tempo, and stand-ins only when it runs out', () => {
+    const own = many('own', 6, 100, { styles: ['salsa'] });
+    const rest = many('rest', 40, 100, { fallback: true });
+    const spec: SessionSpec = { ...specOf({ duration: '60m', styles: 'x' }), styles: [] };
+    const plan = planMix({ ...spec, playlist: true }, [...rest, ...own]);
+    const ids = plan.entries.map((e) => e.track.id);
+    expect(ids.filter((id) => id.startsWith('own'))).toHaveLength(6);
+    expect(ids.length).toBeGreaterThan(10);
+    expect(ids.slice(0, 6).every((id) => id.startsWith('own'))).toBe(true);
+  });
+
+  it('repeats an artist of the playlist rather than bringing in stand-ins', () => {
+    const spec = { ...specOf({ duration: '20m', styles: 'x' }), styles: [], playlist: true };
+    const pool = [
+      ...many('own', 6, 100, { artists: ['La Misma'] }),
+      ...many('rest', 20, 100, { fallback: true }),
+    ];
+    const ids = planMix(spec, pool).entries.map((e) => e.track.id);
+    expect(ids.length).toBeGreaterThan(3);
+    expect(ids.every((id) => id.startsWith('own'))).toBe(true);
+  });
+
+  it('holds stand-ins, not the playlist, to the BPM range', () => {
+    const spec = specOf({ bpm: '125-132', duration: '20m' });
+    const pool = [...many('own', 6, 122), ...many('rest', 10, 122, { fallback: true })];
+    const plan = planMix({ ...spec, playlist: true }, pool);
+    expect(plan.entries.length).toBeGreaterThan(0);
+    expect(plan.entries.every((e) => e.track.id.startsWith('own'))).toBe(true);
+    expect(planMix(spec, pool).entries).toEqual([]);
+  });
+});

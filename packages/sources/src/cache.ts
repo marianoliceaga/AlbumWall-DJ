@@ -48,6 +48,7 @@ export class MemoryCache implements Cache {
 /** A MemoryCache loaded from and saved to one JSON file. Expired entries are dropped on save. */
 export class JsonFileCache extends MemoryCache {
   private dirty = false;
+  private saving: Promise<void> = Promise.resolve();
 
   private constructor(
     private readonly path: string,
@@ -77,17 +78,30 @@ export class JsonFileCache extends MemoryCache {
     this.dirty = true;
   }
 
-  override async flush(): Promise<void> {
+  /** Saves one at a time: two at once would fight over the temporary file. */
+  override flush(): Promise<void> {
+    const save = this.saving.then(() => this.save());
+    this.saving = save.catch(() => {});
+    return save;
+  }
+
+  private async save(): Promise<void> {
     if (!this.dirty) return;
+    // Cleared first, so that what is set while writing is saved by the next flush.
+    this.dirty = false;
     const now = this.now();
     const live = [...this.entries].filter(
       ([, e]) => e.expiresAt === undefined || e.expiresAt > now,
     );
-    await mkdir(dirname(this.path), { recursive: true });
-    const tmp = `${this.path}.tmp`;
-    await writeFile(tmp, JSON.stringify(Object.fromEntries(live)));
-    await rename(tmp, this.path);
-    this.dirty = false;
+    try {
+      await mkdir(dirname(this.path), { recursive: true });
+      const tmp = `${this.path}.tmp`;
+      await writeFile(tmp, JSON.stringify(Object.fromEntries(live)));
+      await rename(tmp, this.path);
+    } catch (error) {
+      this.dirty = true;
+      throw error;
+    }
   }
 }
 

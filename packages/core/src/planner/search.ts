@@ -112,7 +112,7 @@ export class LevelSearch {
   }
 
   private buildOptions(pool: readonly CandidateTrack[]): TrackOption[] {
-    const range = this.setup.spec.bpmRange;
+    const { bpmRange, playlist } = this.setup.spec;
     const factors = this.level.allowHalfDouble ? TEMPO_FACTORS : ([1] as const);
     const out: TrackOption[] = [];
     for (const track of pool) {
@@ -120,7 +120,8 @@ export class LevelSearch {
       // A track must outlast the fades into and out of it.
       if (raw === undefined || !(track.durationSec > 2 * this.setup.spec.crossfadeSec)) continue;
       const artists = track.artists.map((a) => a.toLowerCase());
-      const styles = track.styles.map(normalizeStyle);
+      const styles = track.genreUnknown ? [] : track.styles.map(normalizeStyle);
+      const range = playlist && !track.fallback ? undefined : bpmRange;
       for (const tempoFactor of factors) {
         const effectiveBpm = raw * tempoFactor;
         if (range && (effectiveBpm < range.min || effectiveBpm > range.max)) continue;
@@ -147,14 +148,19 @@ export class LevelSearch {
     return { lo: lo * (1 - tol), hi: hi * (1 + tol) };
   }
 
-  /** 0 for a requested style, 1 for a neighbour (when allowed), null when not eligible. */
+  /**
+   * 0 for a requested style, 1 for a neighbour (when allowed), null when not eligible. A track
+   * whose genre is unknown is never left out. In a playlist session the playlist's own tracks may
+   * always be neighbours, so that they come before any stand-in.
+   */
   private styleCost(option: TrackOption, segment: number): number | null {
     const requested = this.segmentStyles[segment];
-    if (!requested || requested.size === 0) return 0;
+    if (!requested || requested.size === 0 || option.styles.length === 0) return 0;
     if (option.styles.some((s) => requested.has(s))) return 0;
     const neighbors = this.segmentNeighbors[segment];
-    if (this.level.neighborStyles && neighbors && option.styles.some((s) => neighbors.has(s)))
-      return 1;
+    const allowed =
+      this.level.neighborStyles || (this.setup.spec.playlist && !option.track.fallback);
+    if (allowed && neighbors && option.styles.some((s) => neighbors.has(s))) return 1;
     return null;
   }
 
@@ -204,7 +210,10 @@ export class LevelSearch {
     for (let i = this.lowerBound(window.lo); i < this.options.length; i++) {
       const o = this.options[i] as TrackOption;
       if (o.effectiveBpm > window.hi) break;
-      if (used.has(o.track.id) || o.artists.some((a) => recentArtists.has(a))) continue;
+      if (used.has(o.track.id)) continue;
+      const repeats = o.artists.some((a) => recentArtists.has(a));
+      // A playlist may be all by one artist: better to repeat than to bring in stand-ins.
+      if (repeats && (!spec.playlist || o.track.fallback)) continue;
       // The next track starts `crossfadeSec` before this one ends: plan with that shorter slot.
       const duration = o.track.durationSec - spec.crossfadeSec;
       const mid = t + duration / 2;
@@ -221,7 +230,9 @@ export class LevelSearch {
         w.bpm * (bandDev / tol) ** 2 +
         w.ideal * (idealDev / tol) ** 2 +
         w.style * styleCost +
-        w.confidence * (1 - (o.track.bpm?.confidence ?? 0));
+        w.confidence * (1 - (o.track.bpm?.confidence ?? 0)) +
+        (o.track.fallback ? w.fallback : 0) +
+        (repeats ? w.artist : 0);
 
       if (prev) {
         const prevBpm = prev.effectiveBpm;

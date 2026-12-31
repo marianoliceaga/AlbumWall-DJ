@@ -25,6 +25,7 @@ export {
   parseStyleList,
   STYLE_SUGGESTIONS,
   STYLE_TEMPO_RANGES,
+  genreFamily,
   styleFamily,
   type StyleGroup,
 } from './styles';

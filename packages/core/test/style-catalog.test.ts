@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   correctOctave,
+  genreFamily,
   neighborStyles,
   normalizeStyle,
   OTHER_FAMILY,
@@ -29,6 +30,22 @@ describe('style catalog', () => {
       'Latino y urbano',
       'Afro y global',
       'Hip-hop y R&B',
+      'Pop',
+      'Rock',
+      'Punk, Emo y Post-punk',
+      'Metal',
+      'Synth y Dark Wave',
+      'Soul y Funk',
+      'Jazz y Blues',
+      'Folk y Country',
+      'Ambient y Downtempo',
+      'IDM y Experimental',
+      'Cumbia y Cuarteto',
+      'Tropical y Caribe',
+      'Folklore y Tango',
+      'Regional mexicano',
+      'Brasil',
+      'Reggae y Ska',
       'Tango Electrónico',
       OTHER_FAMILY,
     ]);
@@ -50,18 +67,31 @@ describe('style catalog', () => {
     expect(styleFamily('Hip Hop')).toBe('Hip-hop y R&B');
     expect(styleFamily('Tango Electronico')).toBe('Tango Electrónico');
     expect(styleFamily('Electrotango')).toBe('Tango Electrónico');
-    expect(styleFamily('Tango')).toBe(OTHER_FAMILY);
+    expect(styleFamily('Tango')).toBe('Folklore y Tango');
+  });
+
+  it('places the genres that tags and folders write', () => {
+    expect(genreFamily('Electronic; Deep House')).toBe('House');
+    expect(genreFamily('Hip-Hop/Rap')).toBe('Hip-hop y R&B');
+    expect(genreFamily('Peak Techno 2024')).toBe('Techno');
+    expect(genreFamily('Nu Metalcore Rock')).toBe('Metal');
+    expect(genreFamily('Cumbia Santafesina')).toBe('Cumbia y Cuarteto');
+    // Whole words only, and nothing for what says no genre.
+    expect(genreFamily('Popurrí')).toBeUndefined();
+    expect(genreFamily('Electronic')).toBeUndefined();
+    expect(genreFamily('Varios 2020')).toBeUndefined();
   });
 
   it('lists every style once, whatever the spelling', () => {
     const keys = all.map(normalizeStyle);
     expect(new Set(keys).size).toBe(keys.length);
     // Spelled differently in the table and the extra list: kept where the table has them.
-    expect(styleFamily('Synth Pop')).toBe('Disco y afines');
+    expect(styleFamily('Synth Pop')).toBe('Pop');
     expect(styleFamily('Hip Hop')).toBe('Hip-hop y R&B');
     expect(styleFamily('Reggaeton')).toBe('Latino y urbano');
     expect(styleFamily('trap latino')).toBe('Latino y urbano');
-    expect(styleFamily('Bachata')).toBe(OTHER_FAMILY);
+    expect(styleFamily('Bachata')).toBe('Tropical y Caribe');
+    expect(styleFamily('Lo-fi')).toBe(OTHER_FAMILY);
     expect(styleFamily('desconocido')).toBeUndefined();
   });
 

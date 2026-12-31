@@ -1,3 +1,12 @@
+export {
+  archiveAnalysisKey,
+  archiveAudioUrl,
+  ArchiveProvider,
+  licenseName,
+  mapArchiveItem,
+  parseLength,
+  type ArchiveMetadata,
+} from './archive/provider';
 export { AUDIUS_GENRES, audiusQueryFor, type AudiusQuery } from './audius/genres';
 export {
   AUDIUS_API_BASE,
@@ -29,6 +38,7 @@ export {
   type LocalTrackMetadata,
   type MetadataReader,
 } from './local/provider';
+export { listPlaylists, parseM3U, readPlaylists, type PlaylistInfo } from './local/playlists';
 export type {
   CandidateRequest,
   CatalogProvider,

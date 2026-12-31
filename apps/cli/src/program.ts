@@ -28,7 +28,7 @@ export function buildProgram(io: CliIo = processIo): Command {
     .option('--seed <n>', 'semilla para un plan reproducible')
     .option(
       '--catalog <origen>',
-      'origen de las pistas: audius (por defecto), local, synthetic o varios: audius,local',
+      'origen de las pistas: audius (por defecto), archive, local, synthetic o varios: audius,local',
     )
     .option('--music-dir <carpeta>', 'carpeta de música para --catalog local (o BATIDJ_MUSIC_DIR)')
     .option('--no-cache', 'no usar ni guardar la caché de búsquedas y etiquetas')

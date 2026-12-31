@@ -86,6 +86,10 @@ function fakeSources(
           maxRetries: 0,
         }),
       }),
+    archive: async () => ({
+      id: 'archive',
+      fetchCandidates: async () => ({ tracks: [], notes: [] }),
+    }),
     local: async (root) => new LocalLibraryProvider(root, { readMetadata, analyses }),
   };
 }

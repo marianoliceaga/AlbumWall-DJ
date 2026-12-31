@@ -45,17 +45,29 @@ export interface Session {
 export const EXTEND_BY_SEC = 3600;
 export const EXTEND_WHEN_LEFT_SEC = 900;
 
-async function candidatesFor(spec: SessionSpec, catalogs: Catalog[]) {
-  const windows = bpmWindowsFor(spec);
+async function candidatesFor(spec: SessionSpec, catalogs: Catalog[], playlists: string[]) {
+  // A playlist's tracks are not held to a BPM range.
+  const windows = spec.playlist ? undefined : bpmWindowsFor(spec);
   return fetchCandidates(catalogs, {
     styles: stylesOf(spec),
     ...(windows ? { bpmWindows: windows } : {}),
     allowHalfDouble: spec.allowHalfDouble,
+    ...(playlists.length > 0 ? { playlists } : {}),
   });
 }
 
-function mergePools(a: readonly CandidateTrack[], b: readonly CandidateTrack[]): CandidateTrack[] {
-  const byId = new Map(a.map((t) => [t.id, t]));
+/**
+ * The candidates of a session plus the ones of a new search, which win. In a playlist session the
+ * earlier ones become stand-ins; outside it, no track is one.
+ */
+export function mergePools(
+  a: readonly CandidateTrack[],
+  b: readonly CandidateTrack[],
+  playlist = false,
+): CandidateTrack[] {
+  const byId = new Map(
+    a.map((t) => [t.id, (t.fallback ?? false) === playlist ? t : { ...t, fallback: playlist }]),
+  );
   for (const t of b) byId.set(t.id, t);
   return [...byId.values()];
 }
@@ -68,6 +80,39 @@ function refreshTracks(plan: MixPlan, pool: readonly CandidateTrack[]): MixPlan 
     entries: plan.entries.map((e) => ({ ...e, track: byId.get(e.track.id) ?? e.track })),
   };
 }
+
+/** The session with the tempo and key found in its tracks' audio, planned again after `keep`. */
+export function withAnalyses(
+  session: Session,
+  results: ReadonlyMap<string, AudioAnalysisSummary>,
+  overrides: BpmOverrides,
+  keep: number,
+): Session {
+  const rawPool = session.rawPool.map((t) => {
+    const analysis = results.get(t.id);
+    return analysis ? withAnalysis(t, analysis) : t;
+  });
+  const pool = applyOverrides(rawPool, overrides);
+  const plan = replanAfter(session.spec, pool, refreshTracks(session.plan, pool), keep, {
+    excludeIds: session.vetoed,
+  });
+  return { ...session, rawPool, pool, plan, curve: sessionCurve(session.spec, pool) };
+}
+
+/**
+ * Tracks analyzed without being asked: the Internet Archive gives no BPM, and a chosen playlist must
+ * not lose its tracks for lack of one.
+ */
+export function needsAnalysis(track: CandidateTrack, spec: SessionSpec): boolean {
+  if (track.bpm) return false;
+  if (track.provider === 'archive') return true;
+  return track.provider === 'local' && spec.playlist === true && !track.fallback;
+}
+
+/** Tracks analyzed at once in the background: each one is a download and a few seconds of CPU. */
+const PARALLEL_ANALYSES = 2;
+/** While the plan is short of its own tracks, new ones join it in groups of this many. */
+const JOIN_EVERY = 4;
 
 /**
  * The session with the entry at `index` (a track that cannot be played) replaced by a similar one
@@ -94,8 +139,9 @@ export function replaceUnplayable(session: Session, index: number): Session | un
 /**
  * The session being built and played, and every live change to it. `keep` is the last entry that
  * has started (the one playing), or -1 when nothing is playing: everything up to it stays as is.
+ * `currentKeep` tells it to work that finishes on its own later.
  */
-export function useSession() {
+export function useSession(currentKeep: () => number) {
   const [session, setSession] = useState<Session | undefined>();
   /** The latest session, for the player, which needs an answer before React re-renders. */
   const sessionRef = useRef<Session | undefined>(undefined);
@@ -112,6 +158,61 @@ export function useSession() {
       .catch(() => {});
   }, []);
 
+  /** Progress of the background analysis of tracks without a tempo. */
+  const [analyzing, setAnalyzing] = useState<string | undefined>();
+  const live = useRef({ overrides, currentKeep });
+  useEffect(() => {
+    live.current = { overrides, currentKeep };
+  });
+  const attempted = useRef(new Set<string>());
+
+  // Tracks to analyze (see needsAnalysis) are listened to in the background and join the plan, all
+  // at the end or, while the plan is short of tracks, as they are done.
+  const rawPool = session?.rawPool;
+  const spec = session?.spec;
+  const sessionId = session?.id;
+  useEffect(() => {
+    const pending = (rawPool ?? [])
+      .filter((t) => spec && needsAnalysis(t, spec) && !attempted.current.has(t.id))
+      .map((t) => t.id);
+    if (pending.length === 0) return;
+    for (const id of pending) attempted.current.add(id);
+    const total = pending.length;
+    let done = 0;
+    let results = new Map<string, AudioAnalysisSummary>();
+    const isCurrent = () => sessionRef.current?.id === sessionId;
+    const join = () => {
+      const found = results;
+      results = new Map();
+      if (found.size === 0) return;
+      const { overrides: known, currentKeep: keepNow } = live.current;
+      // The next track may be getting ready already: it stays too.
+      const keep = keepNow() < 0 ? -1 : keepNow() + 1;
+      setSession((s) => (s && s.id === sessionId ? withAnalyses(s, found, known, keep) : s));
+    };
+    const work = async () => {
+      for (let id = pending.shift(); id !== undefined && isCurrent(); id = pending.shift()) {
+        setAnalyzing(`Analizando pistas sin BPM (${done + 1} de ${total})…`);
+        try {
+          results.set(id, await analyzeTrack(id));
+        } catch {
+          // It stays among the tracks without BPM, where it can be tried again.
+        }
+        done++;
+        const short =
+          spec?.playlist || sessionRef.current?.plan.warnings.some((w) => w.code === 'incomplete');
+        if (short && results.size >= JOIN_EVERY) join();
+      }
+    };
+    void Promise.all(Array.from({ length: PARALLEL_ANALYSES }, work)).then(() => {
+      // Left halfway by a new session: they may be wanted again there.
+      for (const id of pending) attempted.current.delete(id);
+      if (!isCurrent()) return;
+      join();
+      setAnalyzing(undefined);
+    });
+  }, [rawPool, sessionId, spec]);
+
   const run = useCallback(async (label: string, work: () => Promise<void> | void) => {
     setBusy(label);
     setFailure(undefined);
@@ -124,10 +225,12 @@ export function useSession() {
     }
   }, []);
 
-  const generate = (spec: SessionSpec, catalogs: Catalog[]) =>
+  const generate = (spec: SessionSpec, catalogs: Catalog[], playlists: string[] = []) =>
     run('Buscando pistas…', async () => {
-      const { tracks, notes } = await candidatesFor(spec, catalogs);
+      const { tracks, notes } = await candidatesFor(spec, catalogs, playlists);
       const pool = applyOverrides(tracks, overrides);
+      attempted.current.clear();
+      setAnalyzing(undefined);
       setSession((previous) => ({
         id: (previous?.id ?? 0) + 1,
         spec,
@@ -151,6 +254,8 @@ export function useSession() {
   ) => {
     const pool = applyOverrides(saved.rawPool, overrides);
     setFailure(undefined);
+    attempted.current.clear();
+    setAnalyzing(undefined);
     setSession((previous) => ({
       id: (previous?.id ?? 0) + 1,
       ...saved,
@@ -160,11 +265,11 @@ export function useSession() {
   };
 
   /** New spec (or sources) from the form, applied to what has not played yet. */
-  const apply = (spec: SessionSpec, catalogs: Catalog[], keep: number) =>
+  const apply = (spec: SessionSpec, catalogs: Catalog[], playlists: string[], keep: number) =>
     run('Aplicando cambios…', async () => {
       if (!session) return;
-      const { tracks, notes } = await candidatesFor(spec, catalogs);
-      const rawPool = mergePools(session.rawPool, tracks);
+      const { tracks, notes } = await candidatesFor(spec, catalogs, playlists);
+      const rawPool = mergePools(session.rawPool, tracks, spec.playlist);
       const pool = applyOverrides(rawPool, overrides);
       const plan = replanAfter(spec, pool, session.plan, keep, { excludeIds: session.vetoed });
       setSession({
@@ -247,7 +352,7 @@ export function useSession() {
       await withOverrides(rest, keep);
     });
 
-  /** Local tracks without BPM: the server analyzes their audio, then what has not played is replanned. */
+  /** Tracks without BPM: the server analyzes their audio, then what has not played is replanned. */
   const analyze = (trackIds: string[], keep: number) =>
     run('Analizando el audio…', async () => {
       const results = new Map<string, AudioAnalysisSummary>();
@@ -260,18 +365,7 @@ export function useSession() {
           unreadable++;
         }
       }
-      setSession((s) => {
-        if (!s) return s;
-        const rawPool = s.rawPool.map((t) => {
-          const analysis = results.get(t.id);
-          return analysis ? withAnalysis(t, analysis) : t;
-        });
-        const pool = applyOverrides(rawPool, overrides);
-        const plan = replanAfter(s.spec, pool, refreshTracks(s.plan, pool), keep, {
-          excludeIds: s.vetoed,
-        });
-        return { ...s, rawPool, pool, plan, curve: sessionCurve(s.spec, pool) };
-      });
+      setSession((s) => (s ? withAnalyses(s, results, overrides, keep) : s));
       const noBeat = [...results.values()].filter((a) => !a.bpm).length;
       const problems = [
         unreadable > 0 ? `${unreadable} no se pudieron leer` : '',
@@ -308,6 +402,7 @@ export function useSession() {
     session,
     overrides,
     busy,
+    analyzing,
     failure,
     generate,
     restore,

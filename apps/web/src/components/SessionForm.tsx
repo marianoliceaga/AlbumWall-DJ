@@ -1,12 +1,13 @@
 import type { CurveShape, SpecError, SpecField } from '@batidj/core';
 import type { Catalog } from '../api';
-import { errorsFor, type FormState } from '../form';
+import { errorsFor, hasSources, type FormState } from '../form';
 import { FieldErrors } from './FieldErrors';
 import { SegmentEditor } from './SegmentEditor';
 import { StyleInput } from './StyleInput';
 
 const CATALOG_LABELS: Record<Catalog, string> = {
   audius: 'Audius',
+  archive: 'Internet Archive (licencias libres)',
   local: 'Mi carpeta de música',
   synthetic: 'Sintético (pruebas, sin audio)',
 };
@@ -17,6 +18,8 @@ interface Props {
   onSubmit: () => void;
   errors: SpecError[];
   availableCatalogs: Catalog[];
+  /** Playlists found in the music folder. */
+  playlists: { id: string; name: string }[];
   busy: boolean;
   /** Present once a session exists: applies the form to what has not played yet. */
   onApply?: () => void;
@@ -29,6 +32,7 @@ export function SessionForm({
   onSubmit,
   errors,
   availableCatalogs,
+  playlists,
   busy,
   onApply,
   applyLabel,
@@ -160,7 +164,8 @@ export function SessionForm({
           <label key={catalog} className="check">
             <input
               type="checkbox"
-              checked={form.catalogs.includes(catalog)}
+              checked={!form.playlistOnly && form.catalogs.includes(catalog)}
+              disabled={form.playlistOnly}
               onChange={(e) =>
                 set(
                   'catalogs',
@@ -173,6 +178,42 @@ export function SessionForm({
             {CATALOG_LABELS[catalog]}
           </label>
         ))}
+        {(playlists.length > 0 || form.playlistOnly) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.playlistOnly}
+              onChange={(e) => set('playlistOnly', e.target.checked)}
+            />
+            Solo mis playlists
+          </label>
+        )}
+        {form.playlistOnly && (
+          <div className="playlists">
+            {playlists.map(({ id, name }) => (
+              <label key={id} className="check" title={id}>
+                <input
+                  type="checkbox"
+                  checked={form.playlists.includes(id)}
+                  onChange={(e) =>
+                    set(
+                      'playlists',
+                      e.target.checked
+                        ? [...form.playlists, id]
+                        : form.playlists.filter((p) => p !== id),
+                    )
+                  }
+                />
+                {name}
+              </label>
+            ))}
+            <small className="hint">
+              Suenan ordenadas por BPM y tonalidad. Deja vacío el rango de BPM para seguir el tempo
+              de la playlist. Los estilos la filtran, y el resto de la carpeta solo entra si no
+              encaja ninguna o se acaban.
+            </small>
+          </div>
+        )}
       </fieldset>
 
       <details className="advanced">
@@ -230,7 +271,7 @@ export function SessionForm({
           type="button"
           className="primary"
           onClick={onApply}
-          disabled={busy || form.catalogs.length === 0}
+          disabled={busy || !hasSources(form)}
         >
           {applyLabel ?? 'Aplicar cambios'}
         </button>
@@ -238,7 +279,7 @@ export function SessionForm({
       <button
         type="submit"
         className={onApply ? 'secondary' : 'primary'}
-        disabled={busy || form.catalogs.length === 0}
+        disabled={busy || !hasSources(form)}
       >
         {onApply ? 'Generar una sesión nueva' : 'Generar sesión'}
       </button>

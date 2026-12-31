@@ -44,7 +44,8 @@ function summarize(
 }
 
 function stylesMatch(track: CandidateTrack, styles: readonly string[]): boolean {
-  return styles.length === 0 || track.styles.some((s) => styles.includes(normalizeStyle(s)));
+  if (styles.length === 0 || track.styles.length === 0 || track.genreUnknown) return true;
+  return track.styles.some((s) => styles.includes(normalizeStyle(s)));
 }
 
 /**
@@ -57,9 +58,10 @@ export function sessionCurve(
   options: Pick<PlannerOptions, 'horizonSec'> = {},
 ): TargetCurve {
   const styles = spec.styles.map(normalizeStyle);
-  const poolBpms = pool
-    .filter((t) => t.bpm !== undefined && stylesMatch(t, styles))
-    .map((t) => t.bpm?.bpm as number);
+  const matching = pool.filter((t) => t.bpm !== undefined && stylesMatch(t, styles));
+  // Playlist sessions: the playlist's tempos set the curve, not the stand-ins around them.
+  const own = spec.playlist ? matching.filter((t) => !t.fallback) : [];
+  const poolBpms = (own.length > 0 ? own : matching).map((t) => t.bpm?.bpm as number);
   return buildTargetCurve(spec, {
     poolBpms,
     ...(options.horizonSec !== undefined ? { horizonSec: options.horizonSec } : {}),

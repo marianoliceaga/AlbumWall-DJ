@@ -119,3 +119,40 @@ export function gridDistance(a: number, b: number, period: number): number {
   const d = (((a - b) % period) + period) % period;
   return Math.min(d, period - d);
 }
+
+export interface Section {
+  bars: number;
+  /** Kick and bass: 0 leaves the low end out. */
+  low: number;
+  /** Level of the chords and hi-hats at its start and end. */
+  high: readonly [number, number];
+}
+
+/** A dance track of 4/4 bars with a chord change on every downbeat, after `leadSec` of silence. */
+export function arrangement(sections: readonly Section[], bpm: number, leadSec = 0): Float32Array {
+  const bar = 240 / bpm;
+  const total = sections.reduce((sum, s) => sum + s.bars, 0);
+  const out = new Float32Array(Math.round((leadSec + total * bar) * RATE));
+  const cycle = [
+    [57, 60, 64],
+    [53, 57, 60],
+    [60, 64, 67],
+    [55, 59, 62],
+  ];
+  const pads = cycle.map((notes) => chords([notes], bar));
+  let first = 0;
+  sections.forEach(({ bars, low, high }, index) => {
+    const from = Math.round((leadSec + first * bar) * RATE);
+    const drum = drums({ bpm, seconds: bars * bar, kick: low, snare: low / 2, seed: 7 + index });
+    const hats = drums({ bpm, seconds: bars * bar, kick: 0, offbeatHats: 0.5, seed: 70 + index });
+    for (let i = 0; i < drum.length && from + i < out.length; i++) {
+      const at = i / RATE / bar;
+      const level = high[0] + ((high[1] - high[0]) * at) / bars;
+      const pad = pads[(first + Math.floor(at)) % cycle.length] as Float32Array;
+      const chord = pad[Math.floor((at % 1) * pad.length)] ?? 0;
+      out[from + i] = (drum[i] as number) + level * ((hats[i] as number) + chord);
+    }
+    first += bars;
+  });
+  return out;
+}

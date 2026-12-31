@@ -44,12 +44,24 @@ Ctrl+O): las mismas pistas en el mismo orden, los ajustes del formulario, las pi
 retirada de Audius), cuando le toca se cambia por otra parecida y se avisa.
 
 **Estilos:** el campo empieza vacío. Al escribir sugiere estilos para el que estás escribiendo (el primero o
-cualquiera después de una coma), agrupados por familia: House, Minimal, Disco y afines, Techno, Trance,
-Breakbeats, Electro, UK Bass y Club, Drum & Bass, Hard Dance, EDM y Crossover, Latino y urbano, Afro y global, Hip-hop
-y R&B, Tango Electrónico y Otros. Con
+cualquiera después de una coma), agrupados en 32 familias: las de baile (House, Minimal, Techno, Trance, Breakbeats,
+Drum & Bass…), las latinas (Latino y urbano, Cumbia y Cuarteto, Tropical y Caribe, Regional mexicano, Folklore y
+Tango, Brasil…) y también Pop, Rock, Metal, Soul y Funk, Jazz y Blues, Reggae y Ska, Ambient y Downtempo, etc. Con
 las flechas y Enter, o con un clic, se completa y queda listo para el siguiente. Cada estilo trae su rango de BPM
 típico (para corregir lecturas a mitad o al doble de tempo) y sus estilos vecinos (los que la tabla de referencia
-dice que enganchan con él), que se usan cuando no hay pistas suficientes de los elegidos.
+dice que enganchan con él), que se usan cuando no hay pistas suficientes de los elegidos. En tu carpeta, una familia
+encuentra todos sus estilos («house» incluye el Deep House), y una pista sin género nunca queda fuera por los estilos.
+
+**Fuentes:** se pueden combinar.
+
+- **Audius**: música de artistas independientes, con BPM y tonalidad.
+- **Internet Archive**: publicaciones de netlabels con licencia Creative Commons BY o BY-SA, CC0 o de dominio público
+  (nunca NC ni ND). Cada pista muestra su licencia y enlaza a su página. No traen BPM: se analizan en segundo plano,
+  hasta 16 por estilo, y se suman al plan.
+- **Mi carpeta de música**.
+- **Solo mis playlists**: suenan las playlists M3U o M3U8 que elijas de las que haya en tu carpeta de música,
+  ordenadas por BPM y tonalidad. El resto de la carpeta solo entra si no encaja ninguna o se acaban. Las pistas sin
+  BPM se analizan solas. Deja vacío el rango de BPM para que la sesión siga el tempo de la playlist.
 
 Mientras suena, sin cortar la pista actual:
 
@@ -80,11 +92,16 @@ sabe de las dos pistas, y la barra muestra cuál va a usar:
 - **Fundido**, en cualquier otro caso o si hay dudas: la anterior baja de golpe y se apaga despacio, y la siguiente
   entra a volumen pleno en un golpe.
 
+**En las frases:** AlbumWall-DJ busca en cada pista sus frases (intro, groove, subida, drop, break y outro) y mezcla
+donde empieza una en las dos: el cambio de bajos cae cuando la siguiente llega a su groove o a su drop. Para eso puede
+ceder hasta 45 s del final de la saliente (20 s en cortes y fundidos).
+
 **Drop** (botones de la barra de reproducción): para una transición dramática cuando tú quieras. Desde el
 siguiente golpe, hasta 8 compases de tensión (un filtro que va quitando los graves y un ruido que sube), un golpe de
 silencio y…
 
-- **Drop ▸ siguiente**: entra la siguiente pista a tope, a su tempo, donde ya suena fuerte.
+- **Drop ▸ siguiente**: entra la siguiente pista a tope, a su tempo, en su primer drop (el primer bombo entero
+  después de una subida o un break). Si no tiene, donde ya suena fuerte.
 - **Drop aquí**: vuelve la misma pista, entera.
 
 Si quedan menos de 8 compases, la tensión se acorta a los que caben; con menos de uno (o durante una transición) los
@@ -175,7 +192,7 @@ Gramática de `--plan`: tramos `duración@BPM` separados por comas. BPM fijo (`1
 | `--trim`        | Recorte máximo por pista para cuadrar tramos (fronteras a ±10 s en vez de ±90 s) |
 | `--crossfade`   | Fundido entre pistas (p. ej. `8s`); el plan lo tiene en cuenta al cuadrar tramos |
 | `--seed`        | Repite exactamente un plan                                                       |
-| `--catalog`     | `audius` (por defecto), `local`, `synthetic` o varias: `audius,local`            |
+| `--catalog`     | `audius` (por defecto), `archive`, `local`, `synthetic` o varias: `audius,local` |
 | `--music-dir`   | Carpeta de música para `local` (o variable `BATIDJ_MUSIC_DIR`)                   |
 | `--no-cache`    | No usar la caché de búsquedas y etiquetas (`~/.cache/batidj`)                    |
 | `--json`        | Salida en JSON                                                                   |

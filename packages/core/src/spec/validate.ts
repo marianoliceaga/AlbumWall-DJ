@@ -33,7 +33,14 @@ export function validateSpec(spec: SessionSpec): Validation {
   const segments = spec.segments ?? [];
   const hasSegmentStyles = segments.some((s) => s.styles?.length);
 
-  if (spec.styles.length === 0 && !hasSegmentStyles && !spec.bpmRange && segments.length === 0) {
+  // A playlist session needs none of them: its curve follows the playlist's tempos.
+  if (
+    spec.styles.length === 0 &&
+    !hasSegmentStyles &&
+    !spec.bpmRange &&
+    segments.length === 0 &&
+    !spec.playlist
+  ) {
     errors.push({
       field: 'spec',
       message:

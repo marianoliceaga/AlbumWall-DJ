@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ArchiveProvider,
   AudiusProvider,
   HttpClient,
   LocalLibraryProvider,
@@ -30,6 +31,34 @@ const TECHNO = (
 /** Keeps tests away from the real ~/.config file. */
 const noOverrides = join(tmpdir(), 'batidj-test-no-overrides', 'overrides.json');
 
+/** One release of the Internet Archive with one track. */
+const archiveHttp = () =>
+  new HttpClient({
+    sleep: async () => {},
+    fetch: async (url) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () =>
+        url.includes('advancedsearch')
+          ? {
+              response: {
+                docs: [
+                  {
+                    identifier: 'release1',
+                    creator: 'Netlabel',
+                    licenseurl: 'http://creativecommons.org/licenses/by/3.0/',
+                  },
+                ],
+              },
+            }
+          : {
+              metadata: { licenseurl: 'http://creativecommons.org/licenses/by/3.0/' },
+              files: [{ name: 'dir/01 Uno.mp3', format: 'VBR MP3', length: '5:00' }],
+            },
+    }),
+  });
+
 function fakeSources(status = 200): SourceFactory {
   const analyses = new MemoryCache();
   const fetch: FetchLike = async (url) => {
@@ -44,6 +73,7 @@ function fakeSources(status = 200): SourceFactory {
   return {
     audius: async () =>
       new AudiusProvider({ http: new HttpClient({ fetch, sleep: async () => {}, maxRetries: 0 }) }),
+    archive: async () => new ArchiveProvider({ http: archiveHttp(), analyses }),
     local: async (root) =>
       new LocalLibraryProvider(root, {
         analyses,
@@ -101,8 +131,9 @@ describe('server', () => {
         })
       ).json(),
     ).toEqual({
-      catalogs: ['audius', 'synthetic'],
+      catalogs: ['audius', 'archive', 'synthetic'],
       musicDir: null,
+      playlists: [],
     });
     const withMusic = buildServer({
       overridesPath: noOverrides,
@@ -111,9 +142,103 @@ describe('server', () => {
     });
     expect((await withMusic.inject({ url: '/api/config' })).json().catalogs).toEqual([
       'audius',
+      'archive',
       'local',
       'synthetic',
     ]);
+  });
+
+  it('plays the chosen playlists of the music folder', async () => {
+    const root = await musicDir();
+    await writeFile(join(root, 'b.mp3'), 'x');
+    await writeFile(join(root, 'fiesta.m3u8'), 'b.mp3');
+    const app = buildServer({
+      overridesPath: noOverrides,
+      sources: fakeSources(),
+      musicDir: root,
+    });
+    expect((await app.inject({ url: '/api/config' })).json().playlists).toEqual([
+      { id: 'fiesta.m3u8', name: 'fiesta' },
+    ]);
+    const ask = (playlist: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/candidates',
+        payload: { catalogs: ['local'], request: { ...request, playlists: [playlist] } },
+      });
+    const { tracks } = (await ask('fiesta.m3u8')).json() as {
+      tracks: { id: string; fallback?: boolean }[];
+    };
+    expect(tracks.filter((t) => !t.fallback).map((t) => t.id)).toEqual(['local:b.mp3']);
+    expect((await ask('../otra.m3u')).statusCode).toBe(400);
+  });
+
+  it('serves and analyzes the audio of the Internet Archive', async () => {
+    const asked: [string, string | undefined][] = [];
+    let analyzed = '';
+    const sources = fakeSources();
+    const app = buildServer({
+      overridesPath: noOverrides,
+      sources: {
+        ...sources,
+        analysis: async () => {
+          const { cache, analyze } = await sources.analysis();
+          return {
+            cache,
+            analyze: async (path) => {
+              analyzed = readFileSync(path, 'utf8');
+              return analyze(path);
+            },
+          };
+        },
+      },
+      fetchAudio: async (url, init) => {
+        asked.push([String(url), new Headers(init?.headers).get('range') ?? undefined]);
+        return new Response('audio!', {
+          status: init?.headers ? 206 : 200,
+          headers: { 'content-type': 'audio/mpeg', 'content-length': '6', 'x-other': 'no' },
+        });
+      },
+    });
+    const candidates = () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/candidates',
+        payload: { catalogs: ['archive'], request },
+      });
+    const [track] = (await candidates()).json().tracks;
+    expect(track).toMatchObject({ id: 'archive:release1/dir/01 Uno.mp3', license: 'CC BY 3.0' });
+    expect(track.bpm).toBeUndefined();
+
+    const audio = await app.inject({ url: track.streamUrl, headers: { range: 'bytes=0-' } });
+    expect(audio.statusCode).toBe(206);
+    expect(audio.body).toBe('audio!');
+    expect(audio.headers['x-other']).toBeUndefined();
+    const address = 'https://archive.org/download/release1/dir/01%20Uno.mp3';
+    expect(asked).toEqual([[address, 'bytes=0-']]);
+
+    const analyze = `/api/analyze/${encodeURIComponent(track.id)}`;
+    expect((await app.inject({ method: 'POST', url: analyze })).json()).toMatchObject({
+      cached: false,
+      analysis: { bpm: 131 },
+    });
+    expect(analyzed).toBe('audio!');
+    expect((await candidates()).json().tracks[0].bpm).toMatchObject({ bpm: 131 });
+    expect((await app.inject({ url: '/api/archive/stream?id=archive:../x' })).statusCode).toBe(404);
+  });
+
+  it('accepts track ids with long paths', async () => {
+    const id = `local:${'carpeta larga/'.repeat(20)}a.mp3`;
+    const app = buildServer({
+      overridesPath: noOverrides,
+      sources: fakeSources(),
+      musicDir: await musicDir(),
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/analyze/${encodeURIComponent(id)}`,
+    });
+    expect(res.json()).toEqual({ error: 'Pista no encontrada.' });
   });
 
   it('returns Audius candidates with stream URLs', async () => {

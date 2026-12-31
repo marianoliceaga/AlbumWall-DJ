@@ -1,4 +1,4 @@
-import { alignPatterns } from '@batidj/analysis';
+import { alignPatterns, PATTERN_STEPS } from '@batidj/analysis';
 
 /** Where the beats of a track fall, measured on part of it. */
 export interface BeatGrid {
@@ -22,6 +22,34 @@ export function gridCovers(grid: BeatGrid, positionSec: number): boolean {
   return (
     positionSec >= grid.fromSec - GRID_MARGIN_SEC && positionSec <= grid.toSec + GRID_MARGIN_SEC
   );
+}
+
+/**
+ * The grid moved half a beat when the bars of the whole track say that it sat on the off-beats
+ * (a window alone cannot always tell), so that phrases can be counted on it.
+ */
+export function alignToBars(
+  grid: BeatGrid,
+  bars: { bpm: number; downbeatSec: number } | undefined,
+): BeatGrid {
+  if (!bars || Math.abs(bars.bpm - grid.bpm) / grid.bpm > 0.005) return grid;
+  const off = wrapBeats((grid.beatSec - bars.downbeatSec) / (60 / bars.bpm));
+  if (Math.abs(off) < 0.35) return grid;
+  const { pattern } = grid;
+  const half = PATTERN_STEPS / 2;
+  return {
+    ...grid,
+    beatSec: grid.beatSec + 30 / grid.bpm,
+    // Each band's sixteen steps start half a beat later too.
+    ...(pattern
+      ? {
+          pattern: pattern.map((_, i) => {
+            const step = i % PATTERN_STEPS;
+            return pattern[i - step + ((step + half) % PATTERN_STEPS)] as number;
+          }),
+        }
+      : {}),
+  };
 }
 
 /** Wraps a phase difference to [-0.5, 0.5) beats. */

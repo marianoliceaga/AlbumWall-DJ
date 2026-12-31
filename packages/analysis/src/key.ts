@@ -1,9 +1,13 @@
 import { camelotFromPitchClass, type CamelotKey } from '@batidj/core';
 import { stft } from './fft';
 
-// Krumhansl–Kessler key profiles (C major / C minor), index = semitones above the tonic.
-const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+// Key profiles (C major / C minor), index = semitones above the tonic. Temperley's (Kostka–Payne
+// corpus) are the better ones at finding the scale, Krumhansl–Kessler's at telling a major key from
+// its relative minor, which has the same notes: each decides its part (docs/architecture.md, D37).
+const SCALE_MAJOR = [5, 2, 3.5, 2, 4.5, 4, 2, 4.5, 2, 3.5, 1.5, 4];
+const SCALE_MINOR = [5, 2, 3.5, 4.5, 2, 4, 2, 4.5, 3.5, 2, 1.5, 4];
+const MODE_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MODE_MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
 const FRAME = 8192;
 const HOP = 4096;
@@ -15,7 +19,7 @@ export interface KeyResult {
   /** Pitch class of the tonic (0 = C). */
   tonic: number;
   minor: boolean;
-  /** Margin over the runner-up key, 0..1. */
+  /** Margin of its scale over the runner-up, 0..1. */
   confidence: number;
 }
 
@@ -36,7 +40,7 @@ function correlation(a: readonly number[], b: readonly number[]): number {
   return da > 0 && db > 0 ? num / Math.sqrt(da * db) : 0;
 }
 
-/** Twelve pitch-class energies summed over the whole signal. */
+/** Twelve pitch-class energies over the whole signal; every frame counts the same, loud or not. */
 export function chroma(samples: Float32Array, rate: number): number[] {
   const bins: { pc: number; weight: number; k: number }[] = [];
   for (let k = 1; k <= FRAME / 2; k++) {
@@ -49,29 +53,36 @@ export function chroma(samples: Float32Array, rate: number): number[] {
   }
   const out = new Array<number>(12).fill(0);
   stft(samples, FRAME, HOP, (_, mags) => {
+    let total = 0;
+    for (const { weight, k } of bins) total += weight * (mags[k] as number);
+    if (total <= 1e-6) return;
     for (const { pc, weight, k } of bins)
-      out[pc] = (out[pc] as number) + weight * (mags[k] as number);
+      out[pc] = (out[pc] as number) + (weight * (mags[k] as number)) / total;
   });
   return out;
 }
 
-/** Most likely key by correlating the chroma with the 24 rotated key profiles. */
+/** Most likely key by correlating the chroma with rotated key profiles. */
 export function estimateKey(samples: Float32Array, rate: number): KeyResult | undefined {
   if (samples.length < FRAME) return undefined;
   const c = chroma(samples, rate);
   if (c.every((v) => v === 0)) return undefined;
-  const candidates: { tonic: number; minor: boolean; r: number }[] = [];
-  for (let tonic = 0; tonic < 12; tonic++) {
-    const rotated = c.map((_, i) => c[(i + tonic) % 12] as number);
-    candidates.push({ tonic, minor: false, r: correlation(rotated, MAJOR) });
-    candidates.push({ tonic, minor: true, r: correlation(rotated, MINOR) });
-  }
-  candidates.sort((a, b) => b.r - a.r);
-  const [best, second] = candidates as [(typeof candidates)[number], (typeof candidates)[number]];
+  const from = (tonic: number) => c.map((_, i) => c[(i + tonic) % 12] as number);
+  // Each scale once, by its major tonic: the better of the major key and its relative minor.
+  const scales = c
+    .map((_, tonic) => ({
+      tonic,
+      r: Math.max(correlation(from(tonic), SCALE_MAJOR), correlation(from(tonic + 9), SCALE_MINOR)),
+    }))
+    .sort((a, b) => b.r - a.r);
+  const [best, second] = scales as [(typeof scales)[number], (typeof scales)[number]];
+  const minor =
+    correlation(from(best.tonic + 9), MODE_MINOR) > correlation(from(best.tonic), MODE_MAJOR);
+  const tonic = minor ? (best.tonic + 9) % 12 : best.tonic;
   return {
-    key: camelotFromPitchClass(best.tonic, best.minor),
-    tonic: best.tonic,
-    minor: best.minor,
+    key: camelotFromPitchClass(tonic, minor),
+    tonic,
+    minor,
     confidence: Math.min(1, Math.max(0, (best.r - second.r) / 0.2)),
   };
 }
